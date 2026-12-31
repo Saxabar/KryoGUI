@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KryoGUI - read and write floppy disks with KryoFlux</title>
+<meta name="description" content="Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.">
+<link rel="canonical" href="https://saxabar.github.io/KryoGUI/">
+<link rel="icon" href="favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KryoGUI - read and write floppy disks with KryoFlux">
+<meta property="og:description" content="Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.">
+<meta property="og:url" content="https://saxabar.github.io/KryoGUI/">
+<meta property="og:image" content="https://saxabar.github.io/KryoGUI/screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KryoGUI","url":"https://saxabar.github.io/KryoGUI/","description":"Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 7 or later","softwareVersion":"0.7","downloadUrl":"https://github.com/Saxabar/KryoGUI/releases/latest","screenshot":"https://saxabar.github.io/KryoGUI/screenshot.png","license":"https://github.com/Saxabar/KryoGUI/blob/main/LICENSE","author":{"@type":"Person","name":"Giuseppe Papa"},"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+</script>
+<style>
+:root{color-scheme:light;--sky:#8fbdea;--ink:#10243a;--red:#c22f2c;--green:#2f7d3e;--head:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.55 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--head);line-height:1.05;margin:0 0 .5em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,60px)}h2{font-size:clamp(28px,3.4vw,42px)}h3{font-size:22px}
+p{margin:0 0 1em;max-width:62ch}a{color:inherit}img{max-width:100%;height:auto;display:block}
+a:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.band{padding:clamp(36px,5vw,76px) max(5vw,16px,calc((100vw - 1240px)/2))}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;margin-bottom:clamp(28px,5vw,72px)}
+nav a{text-decoration:none;padding:10px 0;font-weight:600}nav a:hover{text-decoration:underline}
+nav b{font:700 24px var(--head);margin-right:auto}
+.hero{background:var(--sky);position:relative;overflow:hidden}
+.hero>div{max-width:580px;position:relative}
+.hero figure{position:absolute;margin:0;width:min(58vw,820px);right:max(-9vw,-130px);top:50%;transform:translateY(-46%)}
+.lead{font-size:20px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 18px}
+.go a{background:var(--ink);color:#fff;text-decoration:none;font-weight:600;padding:13px 22px;border-radius:4px}
+.go a+a{background:#fff;color:var(--ink)}.go a:hover{background:var(--red);color:#fff}
+.key{font-size:15px;margin:22px 0 0}.key i{display:inline-block;width:12px;height:12px;margin:0 5px 0 0;vertical-align:-1px}.key span{white-space:nowrap;margin-right:12px}
+.shot{border:1px solid #10243a55}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px);align-items:start}
+.wide{margin-top:clamp(20px,3vw,40px)}
+.pale{background:#e9f2fb}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid #10243a33;vertical-align:top}thead th{border-bottom:2px solid var(--ink)}td.no{color:#5a6b7c}
+ol{padding-left:1.3em;max-width:62ch}li{margin-bottom:.5em}
+.end{background:var(--ink);color:#fff}.end .go a{background:var(--sky);color:var(--ink)}
+footer{font-size:15px;margin-top:40px}
+@media(max-width:820px){.hero figure{position:static;transform:none;width:112%;margin:28px -6% -34%}.two{grid-template-columns:minmax(0,1fr)}nav b{width:100%}}
+@media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid #10243a33}th,td{display:block;border:0;padding:2px 0}td::before{content:attr(data-l) ": ";font-weight:600}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="hero band">
+<div>
+<nav><b>KryoGUI</b><a href="#features">Features</a><a href="#formats">Formats</a><a href="#start">Get started</a><a href="https://github.com/Saxabar/KryoGUI">GitHub</a></nav>
+<h1>Read and write floppy disks with KryoFlux</h1>
+<p class="lead">KryoGUI is a free Windows program for the KryoFlux board. It recognises a disk, reads it, shows what is wrong with it, extracts its files and writes it back.</p>
+<div class="go"><a href="https://github.com/Saxabar/KryoGUI/releases/latest">Download for Windows</a><a href="https://github.com/Saxabar/KryoGUI">Source code</a></div>
+<p>Version 0.7, MIT license. Works through the official DTC program, which is not included.</p>
+<p class="key"><span><i style="background:#3f9e50"></i>Good</span><span><i style="background:#ff9d1e"></i>Unstable</span><span><i style="background:#e0403c"></i>Errors</span><br>The picture is one side of a real 5.25&quot; PC disk from 1988, sector by sector.</p>
+</div>
+<figure><img src="disk.svg" width="1000" height="1000" alt="Map of a floppy disk: most sectors are good, some unstable or damaged"></figure>
+</header>
+<main>
+<section class="band" id="features">
+<h2>One window for the whole job</h2>
+<p>Choose a drive, a RAW dump or a disk image and press Analyze: KryoGUI tells the format, picks the settings and lists the files.</p>
+<img class="shot wide" src="screenshot.png" width="1400" height="991" alt="KryoGUI main window with the track map and the disk map">
+<div class="two wide">
+<div><h3>Read, then read again only what is needed</h3><p>RAW files are kept, with an image if you want one, and can go in a 7z archive. Doubtful tracks can be read again with more revolutions, and the better capture is used.</p></div>
+<div><h3>Write and compare</h3><p>Images and dumps are written back to disk. The result can be read again and compared sector by sector, and every write has to be confirmed first.</p></div>
+<div><h3>Format empty disks</h3><p>From a 160K PC disk to an 800K Macintosh one, ready for the original computer. The disks are not bootable.</p></div>
+<div><h3>Look for copy protections</h3><p>KryoGUI reports tracks that a normal disk would not have, and says whether a sector image is enough or the RAW files must be kept.</p></div>
+</div>
+</section>
+<section class="band pale"><div class="two">
+<div><h2>See the magnetic signal</h2><p>Every point is the time between two pulses. A good track has thin, separate bands; a weak or damaged area scatters between them.</p><img class="shot" src="flux-graph.png" width="1100" height="512" loading="lazy" alt="Flux graph of a track, with its nine sectors below"></div>
+<div><h2>Get the files out</h2><p>Files are listed from a floppy, a dump or an image, opened as text or hexadecimal, and extracted to a folder.</p><img class="shot" src="files.png" width="1100" height="731" loading="lazy" alt="List of the files on a disk, next to the track map"></div>
+</div></section>
+<section class="band" id="formats">
+<h2>Disk formats and images</h2>
+<p>These are the main ones. HFE images for floppy emulators work with PC-type disks, and there are presets for other computers and samplers too.</p>
+<table><thead><tr><th>Computer</th><th>Images</th><th>List files</th><th>Format empty</th></tr></thead><tbody><tr><th scope="row">PC</th><td data-l="Images">IMG, HFE, IMD, D88</td><td data-l="List files">Yes</td><td data-l="Format empty">160K to 1.44M</td></tr><tr><th scope="row">Amiga</th><td data-l="Images">ADF, IPF (write only)</td><td data-l="List files">OFS, FFS</td><td data-l="Format empty">880K OFS and FFS</td></tr><tr><th scope="row">Atari ST</th><td data-l="Images">ST, STX</td><td data-l="List files">Yes</td><td data-l="Format empty">360K, 720K</td></tr><tr><th scope="row">MSX</th><td data-l="Images">DSK</td><td data-l="List files">Yes</td><td data-l="Format empty">360K, 720K</td></tr><tr><th scope="row">Macintosh</th><td data-l="Images">IMG, DiskCopy 4.2</td><td data-l="List files">MFS, HFS</td><td data-l="Format empty">400K, 800K, 1.44M</td></tr><tr><th scope="row">Apple II 3.5&quot; and IIgs</th><td data-l="Images">PO, 2MG</td><td data-l="List files">ProDOS</td><td data-l="Format empty">800K</td></tr><tr><th scope="row">Commodore 64</th><td data-l="Images">D64 (read), G64</td><td data-l="List files" class=no>No</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">Sharp X68000</th><td data-l="Images">XDF, DIM, 2HD, DUF</td><td data-l="List files">Yes</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">NEC PC-98</th><td data-l="Images">HDM, D88, FDD, FDI</td><td data-l="List files">Yes</td><td data-l="Format empty">640K, 720K, 1.2M</td></tr><tr><th scope="row">FM Towns</th><td data-l="Images">HDM</td><td data-l="List files">Yes</td><td data-l="Format empty">1.2M</td></tr><tr><th scope="row">ZX Spectrum</th><td data-l="Images">TRD, SCL, FDI, MGT</td><td data-l="List files">TR-DOS, +D</td><td data-l="Format empty">+D 800K</td></tr><tr><th scope="row">SAM Coupé</th><td data-l="Images">MGT, SAD</td><td data-l="List files">Yes</td><td data-l="Format empty">800K</td></tr><tr><th scope="row">BBC Micro and Master</th><td data-l="Images">ADFS, DFS</td><td data-l="List files">Yes</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">Acorn Archimedes</th><td data-l="Images">ADF, APD</td><td data-l="List files">ADFS D, E, F</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">CP/M</th><td data-l="Images">IMD, TD0</td><td data-l="List files">Morrow, Osborne, Kaypro, 8&quot;</td><td data-l="Format empty" class=no>No</td></tr></tbody></table>
+<p style="margin-top:1.4em">The details and the limits of each format are in the <a href="https://github.com/Saxabar/KryoGUI#readme">README</a>.</p>
+</section>
+<section class="band end" id="start">
+<div class="two"><div><h2>Get started</h2>
+<ol><li>Download <a href="https://www.kryoflux.com/?page=download">the KryoFlux host software</a>, which contains DTC 3.50.</li><li>Download KryoGUI, extract the archive and start <b>KryoGUI.exe</b>.</li><li>In the Settings page, choose <b>DTC.exe</b>.</li><li>Insert a disk and press <b>Analyze</b>.</li></ol>
+<div class="go"><a href="https://github.com/Saxabar/KryoGUI/releases/latest">Download KryoGUI</a></div></div>
+<div><h3>Which Windows versions?</h3><p>Windows 7 and later, with .NET Framework 4. Windows 8 and later already include it.</p>
+<h3>Is the board always needed?</h3><p>Only to read and write real disks. Disk images can be opened and converted without it.</p>
+<h3>Something does not work?</h3><p><a href="https://github.com/Saxabar/KryoGUI/issues">Open an issue on GitHub</a>, with the log of the disk if there is one.</p></div></div>
+<footer>Copyright © 2026 Giuseppe Papa. KryoFlux and DTC belong to their respective owners. KryoGUI is not affiliated with them.</footer>
+</section>
+</main>
+</body>
+</html>
