@@ -1,0 +1,323 @@
+// Copyright (c) 2026 Giuseppe Papa
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace KryoFluxGui
+{
+    /// <summary>
+    /// Looks in a dump for what a normal disk of its format does not have, and tells whether a sector image is enough.
+    /// It finds the signs of a protection, not its name; damaged sectors can look like weak bits.
+    /// </summary>
+    public sealed class ProtectionReport
+    {
+        sealed class Track
+        {
+            public TrackAnalysis A;
+            public int Cells;           // in one revolution, 0 when unknown
+            public string Speed = "";   // cells of a different length in a part of the track
+            public bool Unformatted, Recorded;
+        }
+
+        public readonly List<string> Lines = new List<string>();
+        public string Verdict = "";
+        public int Signs, Doubts;       // tracks
+
+        readonly SortedDictionary<int, Track> tracks = new SortedDictionary<int, Track>();
+        // Keyed by text, so that the tracks with the same finding share a line.
+        readonly List<KeyValuePair<string, List<int>>> found = new List<KeyValuePair<string, List<int>>>();
+        readonly HashSet<int> signs = new HashSet<int>(), doubts = new HashSet<int>();
+
+        public static ProtectionReport Analyse(string folder)
+        {
+            ProtectionReport r = new ProtectionReport();
+            ParallelOptions o = new ParallelOptions(); o.MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2);
+            try
+            {
+                Parallel.ForEach(DiskConvert.FindTracks(folder), o, delegate(KeyValuePair<int, string> f)
+                {
+                    Track t = Load(FluxStream.Load(f.Value));
+                    lock (r.tracks) r.tracks[f.Key] = t;
+                });
+            }
+            catch (AggregateException e) { throw e.InnerException; }
+            if (r.tracks.Count == 0) throw new InvalidDataException("No track files in " + folder);
+            r.Run();
+            return r;
+        }
+
+        static Track Load(FluxStream s)
+        {
+            Track t = new Track();
+            t.A = Mfm.Analyse(s);
+            t.Recorded = s.Flux.Length > 1000;
+            if (t.A.Best().Count == 0)
+            {
+                t.Unformatted = !t.Recorded || FormatDetector.IsUnformatted(s);
+            }
+            else Measure(s, t);
+            return t;
+        }
+
+        /// <summary>Counts the cells of a revolution and looks for a part written at another speed in two revolutions.</summary>
+        static void Measure(FluxStream s, Track t)
+        {
+            if (s.IndexTime.Length < 2) return;
+            List<byte> cells = new List<byte>(); List<double> time = new List<double>();
+            Mfm.ToCells(s, t.A.CellUs, cells, time);
+            const int Window = 1000, Shortest = 3; // about a third of a sector of 512 bytes
+            const double Change = 0.035;           // the speed of a drive changes much less
+            string first = null;
+            for (int rev = 0; rev + 1 < s.IndexTime.Length && rev < 2; rev++)
+            {
+                int from = Position(time, s.IndexTime[rev]), to = Position(time, s.IndexTime[rev + 1]);
+                if (rev == 0) t.Cells = to - from;
+                List<double> length = new List<double>();
+                for (int i = from; i + Window < to; i += Window) length.Add((time[i + Window] - time[i]) / Window);
+                if (length.Count < 20) return;
+                List<double> sorted = new List<double>(length); sorted.Sort();
+                double middle = sorted[sorted.Count / 2];
+                int run = 0, longest = 0, sign = 0;
+                foreach (double l in length)
+                {
+                    int now = l > middle * (1 + Change) ? 1 : l < middle * (1 - Change) ? -1 : 0;
+                    run = now != 0 && (run == 0 || now == Math.Sign(run)) ? run + now : now;
+                    if (Math.Abs(run) > longest) { longest = Math.Abs(run); sign = Math.Sign(run); }
+                }
+                string found = longest < Shortest ? "" : sign > 0 ? "a part is written with longer bits" : "a part is written with shorter bits";
+                if (first == null) first = found; else if (first == found) t.Speed = found;
+            }
+        }
+
+        static int Position(List<double> sorted, double value)
+        {
+            int i = sorted.BinarySearch(value);
+            return i < 0 ? ~i : i;
+        }
+
+        void Add(int key, string text, bool doubt)
+        {
+            (doubt ? doubts : signs).Add(key);
+            foreach (KeyValuePair<string, List<int>> f in found) if (f.Key == text) { if (!f.Value.Contains(key)) f.Value.Add(key); return; }
+            found.Add(new KeyValuePair<string, List<int>>(text, new List<int>(new int[] { key })));
+        }
+
+        static T Common<T>(IEnumerable<T> values)
+        {
+            Dictionary<T, int> votes = new Dictionary<T, int>();
+            T best = default(T); int most = 0;
+            foreach (T v in values)
+            {
+                int n;
+                votes.TryGetValue(v, out n);
+                votes[v] = ++n;
+                if (n > most) { most = n; best = v; }
+            }
+            return best;
+        }
+
+        /// <summary>Numbers of the sectors of one size, in order.</summary>
+        static List<int> Numbers(TrackAnalysis a, int size)
+        {
+            List<int> l = new List<int>();
+            foreach (Sector s in a.Best().Values) if (s.N == size && !l.Contains(s.R)) l.Add(s.R);
+            l.Sort();
+            return l;
+        }
+
+        static string Join(List<int> l)
+        {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < l.Count; i++)
+            {
+                int from = i;
+                while (i + 1 < l.Count && l[i + 1] == l[i] + 1) i++;
+                if (b.Length > 0) b.Append(", ");
+                b.Append(l[from]);
+                if (i > from) b.Append(i == from + 1 ? ", " : "-").Append(l[i]);
+            }
+            return b.ToString();
+        }
+
+        static string Sectors(List<int> l) { return (l.Count == 1 ? "sector " : "sectors ") + Join(l); }
+
+        void Run()
+        {
+            Dictionary<int, TrackAnalysis> good = new Dictionary<int, TrackAnalysis>();
+            foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.A.GoodCount > 0) good[t.Key] = t.Value.A;
+            if (good.Count == 0)
+            {
+                bool any = false;
+                foreach (Track t in tracks.Values) any |= !t.Unformatted;
+                Verdict = any ? "No track has standard PC, Amiga or Macintosh sectors, so nothing can be compared. C64 disks are not analysed. Keep the RAW files."
+                    : "The disk is unformatted or erased.";
+                return;
+            }
+            int step = DiskConvert.DetectStep(good), last = 0;
+            bool[] sides = new bool[2];
+            List<string> kinds = new List<string>();
+            foreach (KeyValuePair<int, TrackAnalysis> t in good)
+            {
+                if (t.Key / 2 % step != 0) continue;
+                last = Math.Max(last, t.Key / 2); sides[t.Key % 2] = true;
+                kinds.Add(KindOf(t.Value));
+            }
+            string kind = Common(kinds);
+            // The most common layout is the normal one: size code and numbers of the sectors.
+            List<string> sets = new List<string>(); List<double> speeds = new List<double>(); List<int> lengths = new List<int>(); List<int>[] swaps = { new List<int>(), new List<int>() };
+            foreach (KeyValuePair<int, TrackAnalysis> t in good)
+            {
+                if (t.Key / 2 % step != 0 || KindOf(t.Value) != kind) continue;
+                List<int> codes = new List<int>();
+                foreach (Sector s in t.Value.Best().Values) codes.Add(s.N);
+                int code = Common(codes);
+                sets.Add(code + ":" + Join(Numbers(t.Value, code))); speeds.Add(t.Value.CellUs);
+                foreach (Sector s in t.Value.Best().Values) swaps[t.Key % 2].Add(s.H);
+                if (tracks[t.Key].Cells > 0) lengths.Add(tracks[t.Key].Cells);
+            }
+            string set = Common(sets); double speed = Common(speeds); int[] heads = { Common(swaps[0]), Common(swaps[1]) };
+            int size = int.Parse(set.Split(':')[0]);
+            set = set.Split(':')[1];
+            List<int> normal = new List<int>();
+            foreach (TrackAnalysis a in good.Values) if (KindOf(a) == kind && Join(Numbers(a, size)) == set) { normal = Numbers(a, size); break; }
+            lengths.Sort();
+            int length = lengths.Count == 0 ? 0 : lengths[lengths.Count / 2];
+
+            foreach (KeyValuePair<int, Track> t in tracks)
+            {
+                int c = t.Key / 2;
+                if (c % step != 0) continue;
+                TrackAnalysis a = t.Value.A;
+                if (a.Best().Count == 0)
+                {
+                    // Tracks after the end of the data and unused sides are often empty or hold remains of other disks.
+                    if (c > last || !sides[t.Key % 2]) continue;
+                    if (t.Value.Unformatted) Add(t.Key, "unformatted track", false);
+                    else Add(t.Key, "recorded, but without standard sectors: own format, or damaged", false);
+                    continue;
+                }
+                if (a.Fm && kind != Single) { Add(t.Key, "single density (FM) sectors", false); continue; }
+                if (KindOf(a) != kind) { Add(t.Key, KindOf(a) + " track on a " + kind + " disk", false); continue; }
+                bool repeated = c >= 80 && RepeatsBefore(t.Key); // drives that cannot go further read the last track again
+                if (repeated) continue;
+                bool ibm = kind == "PC" || kind == Single;
+                int end = ibm ? 82 : 80;
+                if (c / step >= end && a.GoodCount > 0) Add(t.Key, "track with data after the usual end of the disk", false);
+                if (ibm) Ibm(t.Key, a, normal, size, speed, heads[t.Key % 2], step);
+                else if (a.MissingCount > 0) Add(t.Key, a.MissingCount + " sectors not found: own format, or damaged", a.GoodCount > 0);
+                Content(t.Key, a);
+                if (kind != "Macintosh" && a.CellUs == speed && length > 0 && t.Value.Cells > length * 1.025)
+                    Add(t.Key, "long track: more data than a normal drive writes", false);
+                if (kind != "Macintosh" && t.Value.Speed != "") Add(t.Key, t.Value.Speed, false);
+            }
+            Signs = signs.Count;
+            foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
+            Lines.Add(string.Format("Normal tracks: {0}, sectors {1} of {2} bytes, {3:0.00} us cells.", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed));
+            foreach (KeyValuePair<string, List<int>> f in found) Lines.Add(TrackList(f.Value) + ": " + f.Key);
+            if (Signs > 0) Verdict = string.Format("Unusual tracks: {0}. The disk is probably protected: keep the RAW files, a sector image cannot hold everything.", Signs);
+            else if (Doubts > 0) Verdict = string.Format("Unreadable sectors on {0} track(s): damage, or weak bits of a protection. Clean the disk and read it again: if they stay the same, keep the RAW files.", Doubts);
+            else Verdict = "No signs of protection: a sector image is enough.";
+            if (last / step < 34) Verdict = Signs + Doubts > 0 ? Verdict + string.Format(" Only the first {0} cylinders were checked.", last / step + 1)
+                : string.Format("No signs of protection in the first {0} cylinders, the only ones with data in this dump.", last / step + 1);
+        }
+
+        const string Single = "single density (FM)";
+        static string KindOf(TrackAnalysis a) { return a.Amiga ? "Amiga" : a.Mac ? "Macintosh" : a.Fm ? Single : "PC"; }
+
+        bool RepeatsBefore(int key)
+        {
+            Track before;
+            if (!tracks.TryGetValue(key - 2, out before)) return false;
+            foreach (Sector s in tracks[key].A.Best().Values)
+                foreach (Sector p in before.A.Best().Values) if (p.Key == s.Key) return true;
+            return false;
+        }
+
+        void Ibm(int key, TrackAnalysis a, List<int> normal, int size, double speed, int side, int step)
+        {
+            Dictionary<int, List<int>> others = new Dictionary<int, List<int>>();
+            List<int> extra = new List<int>(), cylinders = new List<int>(), missing = new List<int>(normal), deleted = new List<int>();
+            bool head = false;
+            foreach (Sector s in a.Best().Values)
+            {
+                missing.Remove(s.R);
+                if (s.N != size)
+                {
+                    if (!others.ContainsKey(s.N)) others[s.N] = new List<int>();
+                    if (!others[s.N].Contains(s.R)) others[s.N].Add(s.R);
+                }
+                else if (!normal.Contains(s.R) && !extra.Contains(s.R)) extra.Add(s.R);
+                if (s.C != key / 2 / step && !cylinders.Contains(s.C)) cylinders.Add(s.C);
+                head |= s.H != side;
+                if (s.Deleted) deleted.Add(s.R);
+            }
+            if (a.CellUs != speed) Add(key, string.Format("different density ({0:0.00} us cells)", a.CellUs), false);
+            foreach (KeyValuePair<int, List<int>> o in others)
+            {
+                o.Value.Sort();
+                Add(key, Sectors(o.Value) + " of " + (o.Key > 7 ? "unknown size (code " + o.Key + ")" : (128 << o.Key) + " bytes"), false);
+            }
+            if (extra.Count > 0) { extra.Sort(); Add(key, "unusual sector numbers: " + Join(extra), false); }
+            // With other sectors in their place it is a different layout, otherwise they can be damaged.
+            if (missing.Count > 0) Add(key, Sectors(missing) + " not found", others.Count == 0 && extra.Count == 0);
+            if (cylinders.Count > 0) { cylinders.Sort(); Add(key, "headers of another cylinder: " + Join(cylinders), false); }
+            if (head) Add(key, "headers with a wrong side number", false);
+            if (deleted.Count > 0) { deleted.Sort(); Add(key, Sectors(deleted) + " marked as deleted", false); }
+        }
+
+        /// <summary>Sectors that never have a good checksum, and those with a double.</summary>
+        void Content(int key, TrackAnalysis a)
+        {
+            List<int> same = new List<int>(), changing = new List<int>(), empty = new List<int>(), unknown = new List<int>(), twice = new List<int>(), inside = new List<int>();
+            Sector before = null;
+            foreach (Sector s in a.Sectors)
+            {
+                if (!s.HeaderOk) continue;
+                if (before != null && before.Data != null && s.Start < before.End && !inside.Contains(s.R)) inside.Add(s.R);
+                if (before == null || s.End > before.End) before = s;
+            }
+            foreach (Sector best in a.Best().Values)
+            {
+                List<byte[]> copies = new List<byte[]>();
+                Dictionary<int, int> count = new Dictionary<int, int>();
+                foreach (Sector s in a.Sectors)
+                {
+                    if (!s.HeaderOk || s.Key != best.Key) continue;
+                    if (s.Data != null) copies.Add(s.Data);
+                    int n;
+                    count.TryGetValue(s.Revolution, out n);
+                    count[s.Revolution] = n + 1;
+                }
+                // A header near the index can be counted twice in one revolution, but then not in the next.
+                int doubled = 0, single = 0;
+                foreach (KeyValuePair<int, int> n in count) if (n.Value > 1) doubled++; else if (n.Key > 0) single++;
+                if (doubled > 1 && doubled >= single) twice.Add(best.R);
+                if (best.DataOk) continue;
+                if (copies.Count == 0) { if (a.Sectors.Count > a.Best().Count) empty.Add(best.R); continue; }
+                bool equal = true;
+                foreach (byte[] c in copies) for (int i = 0; i < c.Length && equal; i++) equal = c[i] == copies[0][i];
+                (copies.Count < 2 ? unknown : equal ? same : changing).Add(best.R);
+            }
+            foreach (List<int> l in new List<int>[] { same, changing, empty, unknown, twice, inside }) l.Sort();
+            if (inside.Count > 0) Add(key, Sectors(inside) + " beginning inside another sector", false);
+            if (same.Count > 0) Add(key, Sectors(same) + " with a wrong checksum but always the same data: made on purpose, or badly written", false);
+            if (changing.Count > 0) Add(key, Sectors(changing) + " with data that changes at every revolution: weak bits, or damaged", true);
+            if (unknown.Count > 0) Add(key, Sectors(unknown) + " with a wrong checksum", true);
+            if (empty.Count > 0) Add(key, Sectors(empty) + " with a header but no data", false);
+            if (twice.Count > 0) Add(key, Sectors(twice) + " present twice", false);
+        }
+
+        /// <summary>For example "Tracks 0-39 side 0; 12 side 1".</summary>
+        static string TrackList(List<int> keys)
+        {
+            List<int>[] side = { new List<int>(), new List<int>() };
+            foreach (int k in keys) side[k % 2].Add(k / 2);
+            string s = keys.Count == 1 ? "Track " : "Tracks ";
+            if (Join(side[0]) == Join(side[1])) return s + Join(side[0]) + " both sides";
+            return s + (side[0].Count > 0 ? Join(side[0]) + " side 0" : "") + (side[0].Count > 0 && side[1].Count > 0 ? "; " : "") + (side[1].Count > 0 ? Join(side[1]) + " side 1" : "");
+        }
+    }
+}
