@@ -42,18 +42,19 @@ nav b{font:700 24px var(--head);margin-right:auto}
 .wide{margin-top:clamp(20px,3vw,40px)}
 .pale{background:#e9f2fb}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid #10243a33;vertical-align:top}thead th{border-bottom:2px solid var(--ink)}td.no{color:#5a6b7c}
+dl{margin:0}dl div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 16px;padding:12px 0;border-bottom:1px solid #10243a33}dt{font-weight:700}dd{margin:0}
 ol{padding-left:1.3em;max-width:62ch}li{margin-bottom:.5em}
 .end{background:var(--ink);color:#fff}.end .go a{background:var(--sky);color:var(--ink)}
 footer{font-size:15px;margin-top:40px}
 @media(max-width:820px){.hero figure{position:static;transform:none;width:112%;margin:28px -6% -34%}.two{grid-template-columns:minmax(0,1fr)}nav b{width:100%}}
-@media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid #10243a33}th,td{display:block;border:0;padding:2px 0}td::before{content:attr(data-l) ": ";font-weight:600}}
+@media(max-width:600px){thead{display:none}tr{display:block;padding:12px 0;border-bottom:1px solid #10243a33}th,td{display:block;border:0;padding:2px 0}dl div{grid-template-columns:minmax(0,1fr)}td::before{content:attr(data-l) ": ";font-weight:600}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <header class="hero band">
 <div>
-<nav><b>KryoGUI</b><a href="#features">Features</a><a href="#formats">Formats</a><a href="#start">Get started</a><a href="https://github.com/Saxabar/KryoGUI">GitHub</a></nav>
+<nav><b>KryoGUI</b><a href="#features">Features</a><a href="#formats">Formats</a><a href="#protections">Protections</a><a href="#start">Get started</a><a href="https://github.com/Saxabar/KryoGUI">GitHub</a></nav>
 <h1>Read and write floppy disks with KryoFlux</h1>
 <p class="lead">KryoGUI is a free Windows program for the KryoFlux board. It recognises a disk, reads it, shows what is wrong with it, extracts its files and writes it back.</p>
 <div class="go"><a href="https://github.com/Saxabar/KryoGUI/releases/latest">Download for Windows</a><a href="https://github.com/Saxabar/KryoGUI">Source code</a></div>
@@ -71,7 +72,7 @@ footer{font-size:15px;margin-top:40px}
 <div><h3>Read, then read again only what is needed</h3><p>RAW files are kept, with an image if you want one, and can go in a 7z archive. Doubtful tracks can be read again with more revolutions, and the better capture is used.</p></div>
 <div><h3>Write and compare</h3><p>Images and dumps are written back to disk. The result can be read again and compared sector by sector, and every write has to be confirmed first.</p></div>
 <div><h3>Format empty disks</h3><p>From a 160K PC disk to an 800K Macintosh one, ready for the original computer. The disks are not bootable.</p></div>
-<div><h3>Look for copy protections</h3><p>KryoGUI reports tracks that a normal disk would not have, and says whether a sector image is enough or the RAW files must be kept.</p></div>
+<div><h3>Look for copy protections</h3><p>KryoGUI reports tracks that a normal disk would not have, and <a href="#protections">several image formats keep them</a>.</p></div>
 </div>
 </section>
 <section class="band pale"><div class="two">
@@ -84,6 +85,12 @@ footer{font-size:15px;margin-top:40px}
 <table><thead><tr><th>Computer</th><th>Images</th><th>List files</th><th>Format empty</th></tr></thead><tbody><tr><th scope="row">PC</th><td data-l="Images">IMG, HFE, IMD, D88</td><td data-l="List files">Yes</td><td data-l="Format empty">160K to 1.44M</td></tr><tr><th scope="row">Amiga</th><td data-l="Images">ADF, IPF (write only)</td><td data-l="List files">OFS, FFS</td><td data-l="Format empty">880K OFS and FFS</td></tr><tr><th scope="row">Atari ST</th><td data-l="Images">ST, STX</td><td data-l="List files">Yes</td><td data-l="Format empty">360K, 720K</td></tr><tr><th scope="row">MSX</th><td data-l="Images">DSK</td><td data-l="List files">Yes</td><td data-l="Format empty">360K, 720K</td></tr><tr><th scope="row">Macintosh</th><td data-l="Images">IMG, DiskCopy 4.2</td><td data-l="List files">MFS, HFS</td><td data-l="Format empty">400K, 800K, 1.44M</td></tr><tr><th scope="row">Apple II 3.5&quot; and IIgs</th><td data-l="Images">PO, 2MG</td><td data-l="List files">ProDOS</td><td data-l="Format empty">800K</td></tr><tr><th scope="row">Commodore 64</th><td data-l="Images">D64 (read), G64</td><td data-l="List files" class=no>No</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">Sharp X68000</th><td data-l="Images">XDF, DIM, 2HD, DUF</td><td data-l="List files">Yes</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">NEC PC-98</th><td data-l="Images">HDM, D88, FDD, FDI</td><td data-l="List files">Yes</td><td data-l="Format empty">640K, 720K, 1.2M</td></tr><tr><th scope="row">FM Towns</th><td data-l="Images">HDM</td><td data-l="List files">Yes</td><td data-l="Format empty">1.2M</td></tr><tr><th scope="row">ZX Spectrum</th><td data-l="Images">TRD, SCL, FDI, MGT</td><td data-l="List files">TR-DOS, +D</td><td data-l="Format empty">+D 800K</td></tr><tr><th scope="row">SAM Coupé</th><td data-l="Images">MGT, SAD</td><td data-l="List files">Yes</td><td data-l="Format empty">800K</td></tr><tr><th scope="row">BBC Micro and Master</th><td data-l="Images">ADFS, DFS</td><td data-l="List files">Yes</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">Acorn Archimedes</th><td data-l="Images">ADF, APD</td><td data-l="List files">ADFS D, E, F</td><td data-l="Format empty" class=no>No</td></tr><tr><th scope="row">CP/M</th><td data-l="Images">IMD, TD0</td><td data-l="List files">Morrow, Osborne, Kaypro, 8&quot;</td><td data-l="Format empty" class=no>No</td></tr></tbody></table>
 <p style="margin-top:1.4em">The details and the limits of each format are in the <a href="https://github.com/Saxabar/KryoGUI#readme">README</a>.</p>
 </section>
+<section class="band pale" id="protections"><div class="two">
+<div><h2>Copy protected disks</h2>
+<p>The Protections report lists what a normal disk would not have: odd sectors, weak bits, long tracks, changes of speed or density. It tells whether a sector image is enough or the RAW files must be kept.</p>
+<p>It does not name the protection, and it does not cover C64 disks. Not every protection can be reproduced on a real disk.</p></div>
+<dl><div><dt>RAW dumps</dt><dd>Written back directly. They are always the copy to keep.</dd></div><div><dt>IPF and G64</dt><dd>Amiga, C64 and others: written by DTC as they are.</dd></div><div><dt>STX / Pasti</dt><dd>Atari ST: the tracks are rebuilt with their weak bits, wrong checksums, overlapping sectors, long tracks and speed changes, then written.</dd></div><div><dt>APD</dt><dd>Archimedes: made from a dump, written and converted. Most protections survive, but not weak bits or variable speed tracks.</dd></div><div><dt>DUF</dt><dd>X68000: made from a dump for the XM6 Pro-68k emulator, for disks with the protection on track 4.1.</dd></div><div><dt>HFE</dt><dd>PC-type disks: weak bits and changes of speed are lost, so it suits only the simpler protections.</dd></div></dl>
+</div></section>
 <section class="band end" id="start">
 <div class="two"><div><h2>Get started</h2>
 <ol><li>Download <a href="https://www.kryoflux.com/?page=download">the KryoFlux host software</a>, which contains DTC 3.50.</li><li>Download KryoGUI, extract the archive and start <b>KryoGUI.exe</b>.</li><li>In the Settings page, choose <b>DTC.exe</b>.</li><li>Insert a disk and press <b>Analyze</b>.</li></ol>
