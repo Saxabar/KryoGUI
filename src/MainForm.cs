@@ -118,10 +118,10 @@ namespace KryoFluxGui
         {
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill; root.ColumnCount = 2; root.RowCount = 3; root.Padding = new Padding(6);
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 400)); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 435)); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             // The pages get their share of a larger window, never less than they need.
-            root.SizeChanged += delegate { root.ColumnStyles[0].Width = Math.Max(400, root.Width * 38 / 100); };
+            root.SizeChanged += delegate { root.ColumnStyles[0].Width = Math.Max(435, root.Width * 38 / 100); };
             Controls.Add(root);
 
             TableLayoutPanel top = Grid();
@@ -230,12 +230,6 @@ namespace KryoFluxGui
         {
             Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = new Padding(6, 1, 6, 1); b.Click += click;
             return b;
-        }
-
-        /// <summary>Buttons no wider than their text, for a row that holds many.</summary>
-        static void Narrow(params Button[] buttons)
-        {
-            foreach (Button b in buttons) { b.AutoSizeMode = AutoSizeMode.GrowAndShrink; b.Padding = new Padding(2, 1, 2, 1); }
         }
 
         ComboBox Combo(TableLayoutPanel t, string label, params string[] items)
@@ -555,27 +549,50 @@ namespace KryoFluxGui
             driveNote.Text = last == "" ? "Not checked yet: the tracks are not limited." : "Last track: " + last + ". The drive is never sent further.";
         }
 
+        /// <summary>The buttons of the Files page: two aligned rows, and a large one to save at their right.</summary>
+        TableLayoutPanel FileButtons()
+        {
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.AutoSize = true; t.Dock = DockStyle.Top; t.ColumnCount = 5; t.RowCount = 2; t.Padding = new Padding(0, 0, 0, 3);
+            foreach (int width in new int[] { 115, 80, 87, 73 }) t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            TableLayoutPanel name = new TableLayoutPanel();
+            name.AutoSize = true; name.Dock = DockStyle.Fill; name.Margin = Padding.Empty; name.ColumnCount = 2;
+            name.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); name.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            name.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            Label text = new Label(); text.Text = "Label"; text.AutoSize = true; text.Anchor = AnchorStyles.Left; text.Margin = new Padding(0, 0, 2, 0);
+            labelBox.Anchor = AnchorStyles.Left | AnchorStyles.Right; labelBox.Margin = new Padding(0, 0, 2, 0);
+            name.Controls.Add(text, 0, 0); name.Controls.Add(labelBox, 1, 0);
+            Control[] all = { extractButton, extractAllButton, addButton, deleteButton, name, labelButton, newImageButton, saveListButton };
+            for (int i = 0; i < all.Length; i++) t.Controls.Add(all[i], i % 4, i / 4);
+            t.Controls.Add(saveImageButton, 4, 0); t.SetRowSpan(saveImageButton, 2);
+            foreach (Control c in t.Controls)
+            {
+                Button k = c as Button;
+                if (k == null) continue;
+                k.AutoSizeMode = AutoSizeMode.GrowAndShrink; k.Padding = new Padding(0, 1, 0, 1); k.Dock = DockStyle.Fill; k.Margin = new Padding(0, 2, 4, 2);
+            }
+            saveImageButton.Margin = new Padding(0, 2, 0, 2); saveImageButton.Padding = new Padding(4);
+            return t;
+        }
+
         TabPage FilesPage()
         {
-            TableLayoutPanel t = Grid();
             extractButton = MakeButton("Extract selected...", delegate { ExtractFiles(false); });
             extractAllButton = MakeButton("Extract all...", delegate { ExtractFiles(true); });
             addButton = MakeButton("Add files...", delegate { AddFiles(); });
             deleteButton = MakeButton("Delete...", delegate { DeleteFiles(); });
-            Narrow(extractButton, extractAllButton, addButton, deleteButton);
-            Row(t, "", Flow(extractButton, extractAllButton, addButton, deleteButton), null);
             filesInfo = new Label(); filesInfo.AutoSize = true; filesInfo.ForeColor = SystemColors.GrayText;
             filesInfo.Dock = DockStyle.Bottom; filesInfo.Padding = new Padding(0, 5, 0, 2);
-            labelBox = new TextBox(); labelBox.Width = 88; labelBox.MaxLength = 11; labelBox.Margin = new Padding(3, 4, 3, 3);
+            labelBox = new TextBox(); labelBox.MaxLength = 11;
             labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangeLabel(); } };
             labelButton = MakeButton("Set", delegate { ChangeLabel(); });
             newImageButton = MakeButton("New image...", delegate { NewImage(); });
             saveImageButton = MakeButton("", delegate { Guard(delegate { if (SaveImage()) OpenImage(savedAs); }); });
-            using (Icon small = new Icon(Icon, 16, 16)) saveImageButton.Image = small.ToBitmap();
+            using (Icon small = new Icon(Icon, 32, 32)) saveImageButton.Image = small.ToBitmap();
             new ToolTip().SetToolTip(saveImageButton, "Saves the changes made to the image");
             saveListButton = MakeButton("Save list...", delegate { SaveList(); });
-            Narrow(labelButton, newImageButton, saveImageButton, saveListButton);
-            Row(t, "", Flow(Text2("Label"), labelBox, labelButton, newImageButton, saveImageButton, saveListButton), null);
+            TableLayoutPanel t = FileButtons();
             lockable.Add(labelBox); lockable.Add(labelButton); lockable.Add(newImageButton); lockable.Add(saveImageButton); lockable.Add(saveListButton);
             lockable.Add(extractButton); lockable.Add(extractAllButton); lockable.Add(addButton); lockable.Add(deleteButton);
             fileList = new FileListView();
