@@ -112,9 +112,10 @@ The code is limited to C# 5, the newest version that compiler supports.
   Those of the PC-98 and FM Towns can be written in a 5.25" 1.2M drive or in a 3.5" one. The two verification check boxes apply here too.
 - **Choosing the tracks**: right click a track of the map, with the Read or Write page open, to start or end there or to take only that
   track, on both sides or on one. Reading, writing, formatting and verification follow it. A track is the smallest part that can be written.
-- **RAW dumps of Mac disks** (400K and 800K): a Mac ignores the index, so a sector can be across it and would be broken where the written
-  track starts and ends. Before writing, the start of those tracks is moved to the gap between two sectors; the pulses stay the same.
-  The dump is not changed, and the dumps of the other systems are written as they are.
+- **RAW dumps of Amiga and Mac disks**: these computers ignore the index, so a sector can be across it and would be broken where the
+  written track starts and ends. Before writing, the start of those tracks is moved to the widest gap between two sectors; the pulses
+  stay the same. The log lists the moved tracks and the tracks without known sectors, as those of many protections, which are written
+  as they are, from index to index. The dump is not changed, and the dumps of the other systems are written as they are.
 - **Sides** (Read and Write): the preset sets it, then only this box decides which sides are read, written, formatted and verified.
   `Automatic` follows the preset. With `0 + 1`, writing a single sided image also erases side 1.
 - **Simulate**: the analysis-only run described in the KryoFlux manual (`-m1`). It does not use the board.

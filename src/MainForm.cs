@@ -2195,6 +2195,7 @@ namespace KryoFluxGui
             string dummy = Path.Combine(TempFiles.NewFolder("dummy"), "track00.0.raw");
             int rpmNow = DriveRpm, kind = driveKind.SelectedIndex; bool mac = MacPreset;
             SetStatus("Preparing the image...");
+            string splices = "";
             writeWord = format != null ? "formatted" : "written";
             Background(delegate
             {
@@ -2208,7 +2209,7 @@ namespace KryoFluxGui
                 if (ext == ".raw")
                 {
                     string moved = TempFiles.NewFolder("write");
-                    if (Mac.MoveIndexes(raw, moved)) raw = moved;
+                    if (Splice.Move(raw, moved, start, end, side, out splices)) raw = moved;
                 }
                 if (type == 4 && ext != ".raw")
                 {
@@ -2231,6 +2232,7 @@ namespace KryoFluxGui
             {
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
+                if (splices != "") Log(splices);
                 Guard(delegate
                 {
                     string file = source;
