@@ -72,9 +72,13 @@ The code is limited to C# 5, the newest version that compiler supports.
   SAM Coupe originals with a custom format are recognised by their directory, and the preset is not changed.
   X68000, PC-98 and FM Towns 1.2M disks have the same structure: only the boot sector tells them apart.
 - **Track map**: good, unstable and bad tracks, with the state of every sector of PC-type, AmigaDOS and Macintosh 400K/800K disks.
+  Images that describe the tracks (HFE, UDI, STX, APD, DSK of Amstrad and Spectrum +3, D88, IMD and TD0) fill it too, with the sector list, the disk map
+  and the flux graph. There the colours tell what the image holds, not how well a disk was read, and the flux is rebuilt from the image.
+  Images with only the data of the sectors, such as IMG and ADF, leave it empty.
 - **Sector content**: double-click a sector in the list, or right-click it, to see its bytes in hexadecimal. Every reading can be
   chosen, and the bytes that change from one to another are in orange: a weak or damaged point, or a protection. The window
-  follows the sector chosen in the list. For an image the list has only the sectors of the files selected in the Files page.
+  follows the sector chosen in the list. For an image with only the data of the sectors, such as IMG and ADF, the list has
+  only those of the files selected in the Files page.
 - **Flux graph** (tab next to the sector list): the flux of the track chosen in the map. Every point is the time between two
   pulses, placed by its position in the revolution; the histogram of the times is on the right and the sectors are below
   (`!` bad, `?` good only in some revolutions, on several rows when one begins inside another). A good track has thin

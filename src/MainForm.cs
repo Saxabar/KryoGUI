@@ -40,6 +40,7 @@ namespace KryoFluxGui
         string liveFolder;             // dump folder analysed track by track while reading
         int lastKey = -1;
         string dumpFolder = "";        // dump shown in the map
+        CellDisk imageCells;           // tracks of the image shown in the map, null when there is another thing
         string checkFolder = "";       // temporary files of the last disk that was only checked
         Dictionary<int, TrackState> imageTracks; // what DTC says while it converts a dump, null at any other time
         string sourceFile = "";        // image or folder of the dump opened as the source, kept while a drive is chosen
@@ -2297,7 +2298,7 @@ namespace KryoFluxGui
         void OpenImage(string path)
         {
             string text = "", preset = "", problem = ""; string[] targets = new string[0]; int last = 0;
-            DiskSource disk = null; Volume v = null;
+            DiskSource disk = null; Volume v = null; CellDisk cells = null; Dictionary<int, TrackAnalysis> found = null;
             SetStatus("Analyzing...");
             Background(delegate
             {
@@ -2308,12 +2309,20 @@ namespace KryoFluxGui
                     v = OpenVolume(path, out disk, out problem);
                 }
                 catch (Exception e) { if (!IsExpected(e)) throw; text = e.Message; }
+                try { found = ImageConvert.Tracks(path, out cells); }
+                catch (Exception e) { if (!IsExpected(e)) throw; } // already told above
             }, delegate(Exception e)
             {
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
                 map.Clear(); sectors.Items.Clear(); dumpFolder = "";
                 SetSource(path, false);
+                imageCells = found == null ? null : cells;
+                if (found != null) foreach (KeyValuePair<int, TrackAnalysis> t in found)
+                {
+                    map.Set(t.Key, t.Value.Best().Count == 0 && ImageConvert.IsEmpty(cells, t.Key) ? TrackState.Unformatted : TrackState.Captured);
+                    map.SetAnalysis(t.Key, t.Value);
+                }
                 if (disk != null) disk.Name = ShownName(path);
                 Profile now = presetBox.SelectedItem as Profile;
                 // A saved preset for the same kind of disk stays.
@@ -2469,16 +2478,20 @@ namespace KryoFluxGui
             return null;
         }
 
+        /// <summary>The map shows the tracks of an image, not a reading.</summary>
+        bool ShowsImage { get { return imageCells != null && dumpFolder == "" && FromImage; } }
+
         /// <summary>Draws the flux of a track, only when the graph can be seen.</summary>
         void ShowFlux(int key)
         {
             if (details.SelectedIndex != 1 && fluxWindow == null) return;
-            string problem = key < 0 ? "Select a track in the map." : "There is no RAW file for this track.", file = null;
+            string problem = key < 0 ? "Select a track in the map." : FromImage && !ShowsImage ? "This image has only the data of the sectors, not the signal." : "There is nothing to show for this track.", file = null;
             FluxStream s = null; TrackAnalysis a = null;
             try
             {
                 file = FluxFile(key);
-                if (file != null) { s = FluxStream.Load(file); a = map.AnalysisOf(key) ?? Mfm.Analyse(s); }
+                s = file != null ? FluxStream.Load(file) : ShowsImage ? ImageConvert.Stream(imageCells, key) : null;
+                if (s != null) a = map.AnalysisOf(key) ?? Mfm.Analyse(s);
             }
             catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; s = null; }
             foreach (FluxView v in new FluxView[] { flux, fluxWindow })
@@ -2567,7 +2580,7 @@ namespace KryoFluxGui
                     List<Sector> readings = new List<Sector>();
                     foreach (Sector x in a.Sectors) if (x.HeaderOk && x.Key == s.Key) { all++; if (x.DataOk) ok++; readings.Add(x); }
                     ListViewItem i = new ListViewItem(new string[] { s.C.ToString(), s.H.ToString(), s.R.ToString(), (128 << (s.N & 7)).ToString(),
-                        s.DataOk ? s.Restored ? "OK, lost pulses restored" : "OK" : s.Data == null ? "no data" : "bad CRC", ok + " / " + all });
+                        s.DataOk ? s.Restored ? "OK, lost pulses restored" : "OK" : s.Data == null ? "no data" : "bad CRC", ShowsImage ? "" : ok + " / " + all });
                     if (!s.DataOk) i.ForeColor = Color.Firebrick;
                     i.Tag = readings;
                     sectors.Items.Add(i);
@@ -2755,7 +2768,7 @@ namespace KryoFluxGui
                 format != null ? "Format: " + format.Name : "Image: " + ShownName(ext == ".raw" ? Path.GetDirectoryName(source) : source), driveKind.Text, start, end, format != null ? "Format" : "Write", cut, part),
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             StoreSettings();
-            map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear(); dumpFolder = "";
+            map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear(); dumpFolder = ""; imageCells = null;
             logPath = simulate || format != null ? null : WriteLogPath(source);
 
             string raw = ext == ".raw" ? Path.GetDirectoryName(source) : type == 4 ? TempFiles.NewFolder("write") : null;

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace KryoFluxGui
 {
@@ -379,6 +380,50 @@ namespace KryoFluxGui
                 for (int h = 0; h < d.Heads; h++)
                     if (d.Tracks[c, h] != null && d.Tracks[c, h].Cells.Length > 0)
                         yield return new KeyValuePair<int, FluxStream>(c * 2 + h, FluxStream.Parse(FluxStream.Build(d.Tracks[c, h].Cells, d.Tracks[c, h].CellUs, 2, d.Tracks[c, h].Widths)));
+        }
+
+        /// <summary>The flux of a track of an image, null when it has none.</summary>
+        internal static FluxStream Stream(CellDisk d, int key)
+        {
+            CellTrack t = d != null && key >= 0 && key / 2 < d.Cylinders && key % 2 < d.Heads ? d.Tracks[key / 2, key % 2] : null;
+            return t == null || t.Cells.Length == 0 ? null : FluxStream.Parse(FluxStream.Build(t.Cells, t.CellUs, 2, t.Widths));
+        }
+
+        /// <summary>A track with no pulses, or with the same byte from the beginning to the end.</summary>
+        internal static bool IsEmpty(CellDisk d, int key)
+        {
+            CellTrack t = d != null && key / 2 < d.Cylinders && key % 2 < d.Heads ? d.Tracks[key / 2, key % 2] : null;
+            if (t == null) return true;
+            int pulses = 0, same = 0;
+            for (int i = 0; i < t.Cells.Length; i++) { if (t.Cells[i] != 0) pulses++; if (i >= 16 && t.Cells[i] == t.Cells[i - 16]) same++; }
+            return pulses < 1000 || same > t.Cells.Length * 0.97;
+        }
+
+        /// <summary>
+        /// The tracks of an image that describes them, for the map, and their cells. Null for the others, which have only the data of the sectors.
+        /// </summary>
+        internal static Dictionary<int, TrackAnalysis> Tracks(string path, out CellDisk cells)
+        {
+            cells = null;
+            if (!HasCells(path)) return null;
+            // A track can list more sectors than its signal gives back: too many of them, or of sizes that do not exist.
+            Dictionary<int, TrackAnalysis> listed = null;
+            if (D88.Is(path)) { D88 d = D88.Load(path); listed = d.Analyses(); cells = d.ToCells(new List<string>()); }
+            else if (Stx.Is(path)) { Stx s = Stx.Load(path); listed = s.Analyses(); cells = s.ToCells(); }
+            else cells = Load(path);
+            CellDisk all = cells;
+            TrackAnalysis[] found = new TrackAnalysis[all.Cylinders * 2];
+            ParallelOptions few = new ParallelOptions(); few.MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount - 1));
+            Parallel.For(0, found.Length, few, delegate(int key) { FluxStream s = Stream(all, key); if (s != null) found[key] = Mfm.Analyse(s); });
+            Dictionary<int, TrackAnalysis> r = new Dictionary<int, TrackAnalysis>();
+            for (int key = 0; key < found.Length; key++)
+            {
+                TrackAnalysis own = null;
+                if (listed != null && !listed.TryGetValue(key, out own)) continue; // added only to erase an old disk
+                if (own != null && (found[key] == null || found[key].Best().Count < own.Best().Count)) r[key] = own;
+                else if (found[key] != null) r[key] = found[key];
+            }
+            return r;
         }
 
         /// <summary>The sectors of an image. Those of a D88 are taken as they are, also when they would not fit on a disk.</summary>
