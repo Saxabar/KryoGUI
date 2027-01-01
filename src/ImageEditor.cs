@@ -25,7 +25,7 @@ namespace KryoFluxGui
             byte[] b = File.ReadAllBytes(path);
             string note;
             // Some images have a header or their sectors in another order.
-            byte[] plain = D88.Is(path) || Stx.Is(path) ? null : ImageConvert.ReadSectors(path, out note);
+            byte[] plain = D88.Is(path) || Stx.Is(path) || Udi.Is(path) ? null : ImageConvert.ReadSectors(path, out note);
             if (plain == null || plain.Length != b.Length || Array.IndexOf(new string[] { ".hfe", ".apd" }, Path.GetExtension(path).ToLowerInvariant()) >= 0)
                 throw new NotSupportedException("The files can be changed only in a plain sector image: convert this one to IMG, ST, XDF or ADF in the Write page, then open the new image.");
             Volume v = Volume.Open(DiskSource.FromBytes(b));

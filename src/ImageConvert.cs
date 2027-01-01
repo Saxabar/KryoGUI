@@ -104,7 +104,7 @@ namespace KryoFluxGui
     public static class ImageConvert
     {
         static string Ext(string path) { return Path.GetExtension(path).ToLowerInvariant(); }
-        static bool HasCells(string path) { return Ext(path) == ".hfe" || Ext(path) == ".apd" || D88.Is(path) || Stx.Is(path); }
+        static bool HasCells(string path) { return Ext(path) == ".hfe" || Ext(path) == ".apd" || D88.Is(path) || Stx.Is(path) || Udi.Is(path); }
 
         /// <summary>Any image as the cells of its tracks, ready to be written or saved in another format.</summary>
         public static CellDisk Load(string path) { return Load(path, false); }
@@ -116,6 +116,7 @@ namespace KryoFluxGui
             if (mac && !HasCells(path) && AppleII.Sectors(path, File.ReadAllBytes(path), out note) == null) return Mac.Load(File.ReadAllBytes(path));
             if (D88.Is(path)) return D88.LoadCells(path);
             if (Stx.Is(path)) return Stx.Load(path).ToCells();
+            if (Udi.Is(path)) return Udi.Load(path);
             return Ext(path) == ".apd" ? Apd.Load(path) : Ext(path) == ".hfe" ? DiskConvert.LoadHfe(path) : DiskConvert.LoadImg(path);
         }
 
@@ -275,6 +276,7 @@ namespace KryoFluxGui
                 if (stx.OwnTracks > 0) note += " It cannot become a sector image, because some tracks have no sectors.";
                 if (stx.Failed.Count > 0) note += " Sectors that cannot be created again as they were: " + Short(stx.Failed) + ".";
             }
+            if (Udi.Is(path)) note = " - UDI image.";
             if (d88 != null)
             {
                 if (d88.Tracks.Count == 0) return d88.Kind + " image of an unformatted disk: there is nothing to write or to convert.";
@@ -333,7 +335,7 @@ namespace KryoFluxGui
                 if (r.Preset == TrDosVolume.Preset && r.Text.StartsWith("Spectrum TR-DOS (")) l.Add("trd");
                 if (r.Preset.StartsWith("BBC ADFS")) l.Add("adfs");
                 if (r.Preset.StartsWith("BBC DFS")) l.Add("dfs");
-                if (ext == ".apd" || stx != null || d88 != null && full.Count == 0) l.Add("hfe"); else if (acorn) l.Add("apd");
+                if (ext == ".apd" || ext == ".udi" || stx != null || d88 != null && full.Count == 0) l.Add("hfe"); else if (acorn) l.Add("apd");
             }
             if (stx != null) l.Add("hfe3");
             if (stx == null && (d88 == null || d88.Kind != "D88") && (r.Preset.StartsWith("PC") || r.Text.StartsWith("Sharp") || r.Text.StartsWith("Spectrum") || r.Text.StartsWith("Unknown MFM") || r.Text.StartsWith("CP/M disk"))) l.Add("d88");
@@ -418,6 +420,7 @@ namespace KryoFluxGui
             {
                 CellDisk d = Load(source);
                 bool fm = SingleDensity(d);
+                if (Udi.Is(source)) Udi.OneRate(d);
                 if (Stx.Is(source))
                 {
                     // The lengths of the tracks differ a little, but they were all written at the same rate.

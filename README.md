@@ -53,7 +53,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   writing goes past it: before a write, the confirmation tells when tracks are left out. Repeat it after changing a drive.
 - **Analyze**: recognises the disk and chooses the preset. From a drive it reads only what
   is needed: track 0 for most disks, track 2 as well for 40-track disks, tracks 4 and 5 as well in doubtful cases (SAM Coupe,
-  damaged or unformatted disks). It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, Akai and Ensoniq samplers, CP/M (Morrow, Osborne, Kaypro, standard 8"),
+  damaged or unformatted disks). It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, Akai and Ensoniq samplers, CP/M (Morrow, Osborne, Kaypro, standard 8"), Amstrad CPC and PCW, Spectrum +3,
   X68000, PC-98, FM Towns, BBC (ADFS and DFS) and Acorn Archimedes disks, and tells when the result is uncertain.
   A disk without data is reported as unformatted or erased. A copy protection further
   in the disk is not looked for: read the disk and use Protections.
@@ -81,7 +81,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   `imported-N` folder and not used any more. A dump in an archive can only be exported from.
   `Re-read track` reads only that track and side again, good or not, with the revolutions set next to `Re-read doubtful tracks`, and keeps the better
   capture: open the dump, then choose the drive that holds the disk as the source.
-- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD and SCL (Spectrum TR-DOS), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
+- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD, SCL and UDI (Spectrum TR-DOS and others), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
   APD, BBC ADFS (`.ads`, `.adm`, `.adl`), BBC DFS (`.ssd`, `.dsd`, in single density) and Acorn Archimedes ADF through a temporary stream dump. Archimedes and Amiga ADF files are told apart by their size.
   Every write must be confirmed. Stream-based writes, which DTC cannot
   verify, can be read back and compared sector by sector.
@@ -110,6 +110,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   another image, can become an IMD; TD0 images cannot be created. Those compressed by the first versions of Teledisk or split in more files
   are refused. When a TD0 was made without the free sectors, the program tells it and fills them with the byte F6.
   When a sector is damaged in the TD0 file itself, only that sector is marked as wrong.
+- **UDI images** (ZX Spectrum): they hold all the bytes of every track, so also custom formats can be written to a disk. They can become HFE, IMD and, when
+  the disk is a normal one, D88, TRD or a sector image; UDI images cannot be created. The tracks of version 1.1 with weak bits or with both densities are refused, and
+  the checksum of the file is not verified.
 - **STX images** (Atari ST, Pasti): the tracks are built again from what the image describes: position and speed of the sectors,
   weak bits, wrong checksums, sectors inside others or without data, long tracks, and tracks with a format of their own. The program
   lists the protected tracks. Weak bits are written as pulses that can be read in two ways. An STX holds only what the drive
@@ -148,8 +151,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   known yet: the program warns when the name needs it.
 - **Files**: lists and extracts the files of PC, MSX, Atari ST, PC-98, FM Towns and X68000 disks (FAT12), of Acorn Archimedes disks
   (ADFS D, E and F), of BBC disks (ADFS S, M and L, Olivetti Prodest PC 128S included, and single density DFS), of
-  SAM Coupe and Spectrum +D disks, of Spectrum TR-DOS disks (extracted as Hobeta files, with their type and address), of Amiga disks (OFS and FFS, 880K and 1760K) of Macintosh disks (MFS and HFS, 400K, 800K and 1.44M) of Apple II and IIgs disks (ProDOS), of Akai (S900, S950, S1000, S3000) and Ensoniq (EPS, EPS-16 Plus, ASR, VFX-SD, SD-1) disks and of CP/M disks (Morrow Micro-Decision with one and two sides, Osborne 1, Executive and Vixen, Kaypro II, 1 and 4, and the standard 8" format with 26 sectors in single density), from a sector image,
-  an HFE, an APD, a dump, or the floppy in the drive. An image, a dump and the disk just read are listed at once; a floppy in the drive is
+  SAM Coupe and Spectrum +D disks, of Spectrum TR-DOS disks (extracted as Hobeta files, with their type and address), of Amiga disks (OFS and FFS, 880K and 1760K) of Macintosh disks (MFS and HFS, 400K, 800K and 1.44M) of Apple II and IIgs disks (ProDOS), of Akai (S900, S950, S1000, S3000) and Ensoniq (EPS, EPS-16 Plus, ASR, VFX-SD, SD-1) disks and of CP/M disks (Morrow Micro-Decision with one and two sides, Osborne 1, Executive and Vixen, Kaypro II, 1 and 4, the standard 8" format with 26 sectors in single density, Amstrad CPC, Amstrad PCW and Spectrum +3, DEC VT180 and Rainbow, IBM PC with CP/M-86 on one side, and Zenith Z-100 on one side), from a sector image,
+  an HFE, a UDI, an APD, a dump, or the floppy in the drive. An image, a dump and the disk just read are listed at once; a floppy in the drive is
   listed with the button with the folder. A floppy is read only
   where needed: the first tracks for the list, then the tracks
   of the chosen files. Tracks with errors are read a second time, and files that stay damaged are reported. Before
@@ -214,7 +217,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 - Sector analysis handles IBM MFM and FM, AmigaDOS and Macintosh or Apple II 3.5" GCR only. IMG files use 512-byte sectors, 1024-byte
   sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
-- Files cannot be listed on C64 disks and on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of Morrow, Osborne and Kaypro and the standard 8" ones are known: every computer had its own layout.
+- Files cannot be listed on C64 disks and on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of the computers listed above are known: every computer had its own layout.
 - Single density (FM) sectors are decoded on every disk, but only BBC DFS, Osborne 1 and standard 8" CP/M disks are recognised and listed. The others
   can be written from D88, FDD, IMD and TD0 images.
 - A BBC ADFS image that holds less than its disk (one side of a 640K disk, or the first 40 tracks) is written as it is: the

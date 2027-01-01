@@ -310,6 +310,22 @@ namespace KryoFluxGui
                 return r;
             }
 
+            if (sectors == 9 && hd <= 0 && (first == 0xC1 || first == 0x41))
+            {
+                r.listed = true;
+                if (heads == 1) r.Preset = "Amstrad CPC 180K (3\" drive)";
+                r.Text = "Amstrad CPC, " + (first == 0xC1 ? "data" : "system") + " format (" + seen + ")";
+                return r;
+            }
+            int pcwSides, pcw = sectors >= 8 && sectors <= 10 && hd <= 0 ? CpmVolume.AmstradSize(boot, out pcwSides) : pcwSides = 0;
+            if (pcw > 0)
+            {
+                r.listed = true;
+                if (sectors == 9) r.Preset = pcwSides == 1 && pcw <= 42 ? "Spectrum +3 / Amstrad PCW 180K (3\" drive)" : pcwSides == 2 && pcw >= 80 ? "Amstrad PCW 720K" : "";
+                r.Text = "Spectrum +3 or Amstrad PCW (" + seen + ")";
+                return r;
+            }
+
             // The boot sector describes the disk better than its first tracks can.
             int total = 0;
             if (boot != null && BitConverter.ToUInt16(boot, 11) == 512)

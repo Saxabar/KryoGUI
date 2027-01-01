@@ -26,12 +26,18 @@ namespace KryoFluxGui
             public int[] Order;                     // the sectors from 0, in the order of the files
             public int SystemTracks, BlockBytes, DirectoryEntries;
             public int LastUnused;                  // blocks at the end that the system never uses
+            public bool Careful;                    // the same sectors as the disks of other systems: there must be files to believe it
+            public bool Plain;                      // also in plain sector images
 
             public int PerTrack { get { return Order.Length; } }
             public int PerBlock { get { return BlockBytes / SectorBytes; } }
             public int DirectoryBlocks { get { return DirectoryEntries * EntryBytes / BlockBytes; } }
             public int Blocks { get { return (Cylinders * Sides - SystemTracks) * PerTrack * SectorBytes / BlockBytes; } }
-            public int ExtentsPerEntry { get { return BlockBytes / 1024; } }
+            /// <summary>Also those of the two cylinders more that some Amstrad disks have.</summary>
+            public int AllBlocks { get { return Plain ? Blocks + 2 * Sides * PerTrack * SectorBytes / BlockBytes : Blocks; } }
+            /// <summary>A number of block takes two bytes when there are more than 256.</summary>
+            public int NumberBytes { get { return Blocks > 256 ? 2 : 1; } }
+            public int ExtentsPerEntry { get { return BlockBytes / 1024 / NumberBytes; } }
 
             public Layout(string name, bool fm, int sides, int sectorBytes, int first, int secondSide, int[] order, int systemTracks, int blockBytes, int directoryEntries, int lastUnused)
             {
@@ -40,7 +46,7 @@ namespace KryoFluxGui
             }
         }
 
-        static readonly int[] Straight5 = { 0, 1, 2, 3, 4 }, Straight10 = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+        static readonly int[] Straight5 = { 0, 1, 2, 3, 4 }, Straight8 = { 0, 1, 2, 3, 4, 5, 6, 7 }, Straight9 = { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, Straight10 = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 
         // When two of them fit equally well the first one is taken.
         static readonly Layout[] Layouts =
@@ -54,6 +60,12 @@ namespace KryoFluxGui
             new Layout("Kaypro II", false, 1, 512, 0, 0, Straight10, 1, 1024, 64, 0),
             // The format that everybody could read. Every sixth sector.
             new Layout("standard 8\"", true, 1, 128, 1, 0, new int[] { 0, 6, 12, 18, 24, 4, 10, 16, 22, 2, 8, 14, 20, 1, 7, 13, 19, 25, 5, 11, 17, 23, 3, 9, 15, 21 }, 2, 1024, 64, 0) { Cylinders = 77 },
+            new Layout("Amstrad CPC, data", false, 1, 512, 0xC1, 0, Straight9, 0, 1024, 64, 0) { Careful = true, Plain = true },
+            new Layout("Amstrad CPC, system", false, 1, 512, 0x41, 0, Straight9, 2, 1024, 64, 0) { Careful = true, Plain = true },
+            new Layout("DEC VT180", false, 1, 512, 1, 0, new int[] { 0, 2, 4, 6, 8, 1, 3, 5, 7 }, 2, 1024, 64, 0) { Careful = true },
+            new Layout("DEC Rainbow", false, 1, 512, 1, 0, new int[] { 0, 2, 4, 6, 8, 1, 3, 5, 7, 9 }, 2, 2048, 128, 0) { Careful = true, Cylinders = 80 },
+            new Layout("IBM PC, CP/M-86", false, 1, 512, 1, 0, Straight8, 1, 1024, 64, 0) { Careful = true },
+            new Layout("Zenith Z-100", false, 1, 512, 1, 0, Straight8, 2, 1024, 128, 0) { Careful = true },
         };
 
         readonly DiskSource disk;
@@ -72,16 +84,50 @@ namespace KryoFluxGui
             foreach (Layout l in Layouts)
             {
                 if (l.Fm != a.Fm) continue;
-                int n = 0; bool other = false;
+                int n = 0; bool other = false, start = l.First > 0;
                 foreach (Sector s in a.Best().Values)
-                    if (128 << (s.N & 7) == l.SectorBytes && s.R >= l.First && s.R < l.First + l.PerTrack) n++; else other = true;
-                if (!other && n * 2 > l.PerTrack) r.Add(l);
+                    if (128 << (s.N & 7) == l.SectorBytes && s.R >= l.First && s.R < l.First + l.PerTrack) { n++; start |= s.R == 0; } else other = true;
+                if (!other && start && (l.Careful && !l.Plain ? n == l.PerTrack : n * 2 > l.PerTrack)) r.Add(l); // without a sector 0 it is a disk that counts from 1
             }
             return r;
         }
 
-        /// <summary>Tells a disk that can be of one of these computers.</summary>
-        internal static bool IsPossible(TrackAnalysis first) { return Suitable(first).Count > 0; }
+        /// <summary>Tells a disk that can be of one of these computers, from sectors that only they have.</summary>
+        internal static bool IsPossible(TrackAnalysis first) { return Suitable(first).Exists(delegate(Layout l) { return !l.Careful; }); }
+
+        /// <summary>
+        /// The layout that the first sector of an Amstrad PCW or of a Spectrum +3 disk describes, null when it is something else. Those of 180K can
+        /// have nothing in it, only the filling byte: certain is false then.
+        /// </summary>
+        static Layout Amstrad(byte[] b, out bool certain)
+        {
+            certain = false;
+            if (b == null) return null;
+            bool empty = true;
+            for (int i = 0; i < 10; i++) empty &= b[i] == Unused;
+            if (empty) return new Layout("Spectrum +3 or Amstrad PCW", false, 1, 512, 1, 0, Straight9, 1, 1024, 64, 0) { Careful = true, Plain = true };
+            int sides = (b[1] & 3) + 1, block = 128 << b[6] % 8;
+            if (b[0] != 0 && b[0] != 3 || sides > 2 || b[2] < 40 || b[2] > 84 || b[3] < 8 || b[3] > 10 || b[4] != 2 || b[5] > 4 || b[6] < 3 || b[6] > 5 || b[7] == 0 || b[7] > 16) return null;
+            int[] order = new int[b[3]];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            certain = true;
+            return new Layout("Spectrum +3 or Amstrad PCW", false, sides, 512, 1, 0, order, b[5], block, b[7] * block / EntryBytes, 0) { Cylinders = b[2], Careful = true, Plain = true };
+        }
+
+        /// <summary>The same for the format detection: cylinders and sides, 0 when it is something else.</summary>
+        internal static int AmstradSize(byte[] boot, out int sides)
+        {
+            bool certain;
+            Layout l = Amstrad(boot, out certain);
+            sides = certain ? l.Sides : 0;
+            return certain ? l.Cylinders : 0;
+        }
+
+        /// <summary>A PC or Atari disk describes itself in the first sector; the oldest ones only have a FAT in the second.</summary>
+        static bool IsFat(byte[] boot, byte[] fat)
+        {
+            return boot != null && boot[11] == 0 && boot[12] == 2 || fat != null && fat[0] >= 0xF0 && fat[1] == 0xFF && fat[2] == 0xFF;
+        }
 
         /// <summary>Null when the disk has another layout.</summary>
         internal static CpmVolume OpenCpm(DiskSource d, TrackAnalysis first)
@@ -89,13 +135,31 @@ namespace KryoFluxGui
             CpmVolume best = null;
             List<byte[]> list = null;
             int most = -1;
-            foreach (Layout l in Suitable(first))
+            List<Layout> all = Suitable(first);
+            bool ok, certain = false;
+            if (first == null || all.Exists(delegate(Layout l) { return l.Careful && l.First == 1; }))
+            {
+                int size = d.Bytes == null ? 0 : d.Bytes.Length;
+                byte[] boot = d.Read(0, 0, 1, 0, 512, false, out ok), fat = d.Read(0, 0, 2, 512, 512, false, out ok);
+                if (first == null) foreach (Layout l in Layouts) if (l.Plain && size == l.Cylinders * l.PerTrack * l.SectorBytes) all.Add(l);
+                if (IsFat(boot, fat)) all.RemoveAll(delegate(Layout l) { return l.Careful; });
+                else
+                {
+                    Layout own = Amstrad(boot, out certain);
+                    if (own != null && (first == null ? size == own.Cylinders * own.Sides * own.PerTrack * own.SectorBytes : first.Best().Count == own.PerTrack || certain))
+                    {
+                        if (certain) all.Clear();
+                        all.Add(own);
+                    }
+                }
+            }
+            foreach (Layout l in all)
             {
                 CpmVolume v = new CpmVolume(d, l);
                 int active;
                 List<byte[]> found = v.Directory(out active);
-                if (found != null && active > most) { best = v; list = found; most = active; }
-                else if (best == null && d.Live && d.Wanted.Count > 0) best = v;
+                if (found != null && active > most && (active > 0 || !l.Careful || certain)) { best = v; list = found; most = active; }
+                else if (best == null && d.Live && d.Wanted.Count > 0) best = v; // found is not known yet
             }
             if (d.Live && d.Wanted.Count > 0) return best; // to be opened again when the tracks are there
             if (best != null) best.List(list);
@@ -125,6 +189,10 @@ namespace KryoFluxGui
                 for (int at = 0; at < b.Length; at += EntryBytes)
                 {
                     if (b[at] == Unused) continue;
+                    // The label, the dates and the passwords of CP/M 3 are not files.
+                    if (layout.Careful && b[at] >= 16 && b[at] <= 0x21) continue;
+                    // A CPC disk that a Spectrum +3 can use too begins with a description of itself.
+                    if (layout.Plain && layout.SystemTracks == 0 && n == 0 && at == 0 && b[1] < 4 && b[3] == layout.PerTrack && b[4] == 2) continue;
                     byte[] e = new byte[EntryBytes];
                     Array.Copy(b, at, e, 0, EntryBytes);
                     if (!IsEntry(e)) { active = 0; return null; }
@@ -140,8 +208,16 @@ namespace KryoFluxGui
             bool named = false;
             for (int i = 1; i < 12; i++) { int c = e[i] & 0x7F; if (c < 32 || c == 127) return false; named |= c != 32; }
             if (!named) return false;
-            for (int i = 16; i < EntryBytes; i++) if (e[i] != 0 && (e[i] < layout.DirectoryBlocks || e[i] >= layout.Blocks)) return false;
+            foreach (int block in BlocksOf(e)) if (block != 0 && (block < layout.DirectoryBlocks || block >= layout.AllBlocks)) return false;
             return true;
+        }
+
+        /// <summary>The blocks of an entry, 0 for a part never written.</summary>
+        int[] BlocksOf(byte[] e)
+        {
+            int[] r = new int[16 / layout.NumberBytes];
+            for (int i = 0; i < r.Length; i++) r[i] = layout.NumberBytes == 2 ? e[16 + i * 2] | e[17 + i * 2] << 8 : e[16 + i];
+            return r;
         }
 
         void List(List<byte[]> list)
@@ -167,7 +243,7 @@ namespace KryoFluxGui
                 int extent = e[12] + e[14] * 32;
                 entries[f][extent / layout.ExtentsPerEntry] = e;
                 f.Size = Math.Max(f.Size, (extent * (long)ExtentRecords + e[15]) * RecordBytes);
-                for (int i = 16; i < EntryBytes; i++) if (e[i] != 0) used.Add(e[i]);
+                foreach (int block in BlocksOf(e)) if (block != 0) used.Add(block);
             }
             FreeBytes = Math.Max(0, layout.Blocks - layout.LastUnused - layout.DirectoryBlocks - used.Count) * (long)layout.BlockBytes;
         }
@@ -178,10 +254,12 @@ namespace KryoFluxGui
             byte[] r = new byte[f.Size];
             int bad = 0;
             foreach (KeyValuePair<int, byte[]> e in entries[f])
-                for (int i = 0; i < 16 * layout.PerBlock; i++)
+            {
+                int[] blocks = BlocksOf(e.Value);
+                for (int i = 0; i < blocks.Length * layout.PerBlock; i++)
                 {
                     long at = (long)e.Key * layout.ExtentsPerEntry * ExtentRecords * RecordBytes + i * layout.SectorBytes;
-                    int block = e.Value[16 + i / layout.PerBlock];
+                    int block = blocks[i / layout.PerBlock];
                     if (at >= f.Size) break;
                     if (block == 0) continue; // a part never written: it stays empty
                     bool ok;
@@ -190,6 +268,7 @@ namespace KryoFluxGui
                     if (b != null) Array.Copy(b, 0, r, at, Math.Min(layout.SectorBytes, f.Size - at));
                     if (!ok) bad++;
                 }
+            }
             if (bad > 0) { f.Problem = bad + " damaged sectors"; f.Damaged = true; }
             return r;
         }

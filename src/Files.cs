@@ -51,6 +51,7 @@ namespace KryoFluxGui
             }
             else if (ext == ".hfe") s.cells = DiskConvert.LoadHfe(path);
             else if (ext == ".apd") s.cells = Apd.Load(path);
+            else if (Udi.Is(path)) s.cells = Udi.Load(path);
             else if (D88.Is(path))
             {
                 foreach (KeyValuePair<int, TrackAnalysis> t in D88.Load(path).Analyses()) s.cache[t.Key] = t.Value;
@@ -232,7 +233,7 @@ namespace KryoFluxGui
         }
 
         /// <summary>Volume of a CP/M disk with a known layout, null when this is something else.</summary>
-        internal CpmVolume OpenCpm() { return image != null || Live && !done.Contains(0) ? null : CpmVolume.OpenCpm(this, Track(0)); }
+        internal CpmVolume OpenCpm() { return Live && !done.Contains(0) ? null : CpmVolume.OpenCpm(this, image != null ? null : Track(0)); }
 
         /// <summary>Volume of an Akai or Ensoniq disk, null when this is something else.</summary>
         internal Volume OpenSampler()
