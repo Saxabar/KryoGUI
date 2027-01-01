@@ -405,10 +405,9 @@ namespace KryoFluxGui
             lockable.Add(verify); lockable.Add(compareAfter);
             simulateButton = MakeButton("Simulate", delegate { StartWrite(true); });
             writeButton = MakeButton("Write disk...", delegate { StartWrite(false); });
-            Row(t, "", Flow(simulateButton, writeButton), null);
-            lockable.Add(simulateButton); lockable.Add(writeButton);
             formatButton = MakeButton("Format disk...", delegate { StartFormat(false); });
-            Row(t, "", Flow(formatButton), null); lockable.Add(formatButton);
+            Row(t, "", Flow(simulateButton, writeButton, formatButton), null);
+            lockable.Add(simulateButton); lockable.Add(writeButton); lockable.Add(formatButton);
             diskOnly.AddRange(new Control[] { writeDensity, writeStart, writeEnd, writeSide, verify, compareAfter, simulateButton, formatButton });
             Label note = new Label(); note.AutoSize = true; note.MaximumSize = new Size(360, 0); note.ForeColor = SystemColors.GrayText;
             note.Text = "IPF, ADF, G64 and RAW are written by DTC as they are. IMG, HFE and the others are first converted to RAW. In the RAW dumps of Mac disks the start of the tracks is moved between two sectors, so that none is broken.\r\n\r\nSimulate analyses the image without using the drive.\r\n\r\nFormat disk writes an empty disk in the format of the preset, only on the tracks and sides chosen above. Right click a track of the map to choose it. It is available only for the presets that have one.";
