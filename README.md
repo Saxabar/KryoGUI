@@ -77,6 +77,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   would do. Use double density disks. No other tool is needed. SAM Coupe and other computers also have 800K images: a plain
   one is recognised by its Mac file system, otherwise choose the `Macintosh 800K` preset by hand. A DiskCopy file can
   become a plain image. 1.44M Mac disks are like the PC ones.
+  On the outer tracks (0-15) a PC drive can lose pulses that a Mac reads well: they are put back when the checksum of the sector
+  is then right, and the list of the sectors says so.
 - **Archives**: ZIP, 7z, RAR, StuffIt (`.sit`) and BinHex (`.hqx`) files can be chosen as the source, also
   one inside another. Their images and RAW dumps are extracted to a temporary folder, and a list lets you choose when there is more than
   one. Every checksum is verified. The program opens ZIP, 7z (LZMA, LZMA2, Deflate), classic StuffIt (stored, RLE and the usual

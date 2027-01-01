@@ -13,6 +13,7 @@ namespace KryoFluxGui
         public byte[] Data;
         public bool Undecoded;          // Data is only zeros, because the bytes on the disk have no meaning
         public byte[] Tag;              // 12 more bytes of the Mac sectors
+        public bool Restored;           // good only with the pulses that the drive has lost put back
         public int Revolution;
         public double Start, End;       // in ticks from the start of the capture
 

@@ -1963,7 +1963,7 @@ namespace KryoFluxGui
                     List<Sector> readings = new List<Sector>();
                     foreach (Sector x in a.Sectors) if (x.HeaderOk && x.Key == s.Key) { all++; if (x.DataOk) ok++; readings.Add(x); }
                     ListViewItem i = new ListViewItem(new string[] { s.C.ToString(), s.H.ToString(), s.R.ToString(), (128 << (s.N & 7)).ToString(),
-                        s.DataOk ? "OK" : s.Data == null ? "no data" : "bad CRC", ok + " / " + all });
+                        s.DataOk ? s.Restored ? "OK, lost pulses restored" : "OK" : s.Data == null ? "no data" : "bad CRC", ok + " / " + all });
                     if (!s.DataOk) i.ForeColor = Color.Firebrick;
                     i.Tag = readings;
                     sectors.Items.Add(i);

@@ -299,7 +299,46 @@ namespace KryoFluxGui
                 TrackAnalysis a = Analyse(s, cell);
                 if (GoodReadings(a) > GoodReadings(best) || a.Mac && !best.Mac) best = a;
             }
+            if (best.Mac) Restore(s, best);
             return best;
+        }
+
+        /// <summary>
+        /// On the outer tracks a PC drive can lose the two pulses between three short intervals, which become one a little longer than
+        /// three cells. Divides those again, and keeps the sectors whose checksum is then right.
+        /// </summary>
+        static void Restore(FluxStream s, TrackAnalysis a)
+        {
+            double cell = a.CellUs * FluxStream.TicksPerUs;
+            for (int k = 0; k < 5; k++)
+            {
+                double sum = 0, count = 0;
+                foreach (int f in s.Flux)
+                {
+                    double n = Math.Round(f / cell);
+                    if (n >= 1 && n <= 3 && Math.Abs(f / cell - n) < 0.35) { sum += f; count += n; }
+                }
+                if (count > 0) cell = sum / count;
+            }
+            foreach (double limit in new double[] { 3.1, 3.05, 3.0, 3.15 })
+            {
+                if (a.BadCount == 0 && a.MissingCount == 0 && a.UnstableCount == 0) return;
+                List<int> flux = new List<int>(s.Flux.Length + 64);
+                foreach (int f in s.Flux)
+                    if (f > limit * cell && f < 3.4 * cell) { flux.Add(f / 3); flux.Add(f / 3); flux.Add(f - f / 3 * 2); }
+                    else flux.Add(f);
+                if (flux.Count == s.Flux.Length) continue;
+                FluxStream r = new FluxStream();
+                r.Flux = flux.ToArray(); r.IndexTime = s.IndexTime;
+                foreach (Sector x in Analyse(r, cell / FluxStream.TicksPerUs).Sectors)
+                {
+                    if (!x.DataOk) continue;
+                    x.Restored = true;
+                    int at = a.Sectors.FindIndex(delegate(Sector o) { return Math.Abs(o.Start - x.Start) < 100 * cell; });
+                    if (at < 0) a.Sectors.Add(x);
+                    else if (!a.Sectors[at].DataOk) a.Sectors[at] = x;
+                }
+            }
         }
 
         static int GoodReadings(TrackAnalysis a) { int n = 0; foreach (Sector x in a.Sectors) if (x.DataOk) n++; return n; }
