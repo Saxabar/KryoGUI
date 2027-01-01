@@ -805,7 +805,6 @@ namespace KryoFluxGui
                 p.Density = readDensity.SelectedIndex;
                 RunDtc(Dtc.ReadCommand(p, Path.Combine(folder, "track"), null, filesDrive), folder, delegate
                 {
-                    rereadButton.Enabled = false;
                     if (stopping) { purpose = ""; SetStatus("Stopped."); return; }
                     if (Directory.GetFiles(folder, "*.raw").Length == before) { purpose = ""; if (!outputFailed) SetStatus("Nothing could be read."); return; }
                     ReadRanges(folder, ranges, i + 1, revs, next);
@@ -1636,9 +1635,20 @@ namespace KryoFluxGui
             log.AppendLine(s);
         }
 
+        int steps; // ends of a step of the work that are running now
+
+        /// <summary>The end of a step, which often starts the next one: the controls are enabled only when it has not.</summary>
+        void EndStep(MethodInvoker a)
+        {
+            steps++;
+            try { a(); }
+            finally { steps--; if (steps == 0 && !busy) SetBusy(false); }
+        }
+
         void SetBusy(bool b)
         {
             busy = b;
+            if (!b && steps > 0) return;
             foreach (Control c in lockable) c.Enabled = !b;
             stopButton.Enabled = b && dtcRunning;
             protectionButton.Enabled = !b && dumpFolder != "";
@@ -1678,7 +1688,7 @@ namespace KryoFluxGui
             {
                 Exception error = null;
                 try { work(); } catch (Exception e) { error = e; }
-                try { BeginInvoke((MethodInvoker)delegate { done(error); }); } catch (InvalidOperationException) { }
+                try { BeginInvoke((MethodInvoker)delegate { EndStep(delegate { done(error); }); }); } catch (InvalidOperationException) { }
             });
         }
 
@@ -1762,8 +1772,11 @@ namespace KryoFluxGui
             AnalyseLive(lastKey); // no later line announces the end of the last track
             dtcRunning = false; liveFolder = null;
             Action<int> a = onExit; onExit = null;
-            SetBusy(false);
-            if (a != null) a(code);
+            EndStep(delegate
+            {
+                SetBusy(false);
+                if (a != null) a(code);
+            });
         }
 
         void Stop()
