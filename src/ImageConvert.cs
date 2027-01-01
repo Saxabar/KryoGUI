@@ -214,6 +214,13 @@ namespace KryoFluxGui
             {
                 byte[] b = File.ReadAllBytes(path);
                 if (TrDosVolume.IsImage(path, b)) { targets = TrDosVolume.IsScl(b) ? new string[] { "trd", "hfe", "d88", "imd" } : new string[] { "hfe", "d88", "imd" }; return TrDosVolume.Describe(b, out preset); }
+                if (Geometry.Sampler(b) != null)
+                {
+                    int akai = AkaiVolume.Blocks(b);
+                    preset = akai > 0 ? AkaiVolume.Preset(akai) : EnsoniqVolume.Preset(EnsoniqVolume.Blocks(b));
+                    targets = new string[] { "hfe", "imd" };
+                    return preset + " image.";
+                }
                 string bbc = BbcName(path, b);
                 if (bbc != "")
                 {
@@ -295,7 +302,7 @@ namespace KryoFluxGui
                     // Only disks of the Spectrum are in these images.
                     r.Text = "Spectrum disk with its own format" + r.Text.Substring(Math.Max(0, r.Text.IndexOf(" ("))); r.Preset = ""; r.Note = "";
                 }
-                else if (old && r.Preset != "" && (r.Preset.StartsWith("Atari") && guessed || FromZero(d88)))
+                else if (old && r.Preset != "" && !r.Preset.StartsWith("Ensoniq") && (r.Preset.StartsWith("Atari") && guessed || FromZero(d88)))
                 {
                     r.Text = "CP/M or another old computer" + r.Text.Substring(r.Text.IndexOf(" (")); r.Preset = ""; r.Note = "";
                 }
@@ -319,7 +326,7 @@ namespace KryoFluxGui
             else
             {
                 bool sectors = acorn || big;
-                foreach (string p in new string[] { "PC", "MSX", "Atari", "SAM" }) sectors |= r.Preset.StartsWith(p);
+                foreach (string p in new string[] { "PC", "MSX", "Atari", "SAM", "Akai", "Ensoniq" }) sectors |= r.Preset.StartsWith(p);
                 if (sectors && !r.Preset.StartsWith("PC-88") && (stx == null || stx.OwnTracks == 0)) l.Add("img");
                 if (big) l.Add("dim");
                 if (r.Preset.StartsWith("Amiga")) l.Add("adf");

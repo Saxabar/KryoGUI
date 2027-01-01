@@ -1627,7 +1627,7 @@ namespace KryoFluxGui
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx|*.*|*.*";
+                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx|*.*|*.*";
                 // Often the disk just read is the one to open.
                 string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) ? Path.GetDirectoryName(openedArchive) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
                 if (Directory.Exists(near)) d.InitialDirectory = near;
@@ -2137,7 +2137,7 @@ namespace KryoFluxGui
                 case ".ipf": type = 1; break;
                 case ".adf": type = source != null && (Geometry.Archimedes(source, new FileInfo(source).Length) != null || ImageConvert.IsBbcAdfs(source)) ? 4 : 2; break;
                 case ".g64": type = 3; break;
-                case ".raw": case ".img": case ".ima": case ".st": case ".mgt": case ".sad": case ".ads": case ".adm": case ".adl": case ".ssd": case ".dsd": case ".hdm": case ".xdf": case ".dim": case ".dsk": case ".hfe": case ".apd": case ".dc42": case ".image": case ".2hd": case ".d88": case ".d77": case ".d68": case ".88d": case ".fdd": case ".fdi": case ".trd": case ".scl": case ".stx": case ".imd": case ".td0": case ".2mg": case ".2img": case ".po": type = 4; break;
+                case ".raw": case ".img": case ".ima": case ".st": case ".mgt": case ".sad": case ".ads": case ".adm": case ".adl": case ".ssd": case ".dsd": case ".hdm": case ".xdf": case ".dim": case ".dsk": case ".hfe": case ".apd": case ".akai": case ".dc42": case ".image": case ".2hd": case ".d88": case ".d77": case ".d68": case ".88d": case ".fdd": case ".fdi": case ".trd": case ".scl": case ".stx": case ".imd": case ".td0": case ".2mg": case ".2img": case ".po": type = 4; break;
                 default: throw new NotSupportedException("Unsupported source: " + ext);
             }
             int drive = writeDrive.SelectedIndex;

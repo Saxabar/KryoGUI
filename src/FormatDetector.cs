@@ -19,7 +19,7 @@ namespace KryoFluxGui
         {
             get
             {
-                foreach (string p in new string[] { "PC", "MSX", "Atari", "Sharp", "Acorn", "Amiga", "Macintosh", "Apple II 3.5", "BBC", "SAM" }) if (Preset.StartsWith(p)) return true;
+                foreach (string p in new string[] { "PC", "MSX", "Atari", "Sharp", "Acorn", "Amiga", "Macintosh", "Apple II 3.5", "BBC", "SAM", "Akai", "Ensoniq" }) if (Preset.StartsWith(p)) return true;
                 return listed;
             }
         }
@@ -207,6 +207,14 @@ namespace KryoFluxGui
                 r.Text = "Spectrum TR-DOS (" + seen + ")";
                 if (uniform && sectors == 16 && heads == 2 && step == 1) r.Preset = TrDosVolume.Preset;
                 else if (!uniform || sectors != 16) r.Note = "Some tracks have other sectors: it is a protected or special disk, which a TRD image cannot hold.";
+                return r;
+            }
+            int akai = AkaiVolume.Blocks(zero), ensoniq = akai > 0 ? 0 : EnsoniqVolume.Blocks(zero);
+            if (akai + ensoniq > 0)
+            {
+                r.sure = uniform;
+                r.Preset = akai > 0 ? AkaiVolume.Preset(akai) : EnsoniqVolume.Preset(ensoniq);
+                r.Text = r.Preset + " (" + seen + ")";
                 return r;
             }
             if (n == 3 && sectors == 8 && hd > 0)

@@ -24,7 +24,7 @@ namespace KryoFluxGui
         const int Largest = 1 << 30;
         static readonly string[] Extensions = { ".zip", ".7z", ".rar", ".sit", ".hqx" };
         /// <summary>Files that the Write page can use.</summary>
-        static readonly string[] Images = { ".ipf", ".adf", ".g64", ".img", ".ima", ".st", ".mgt", ".sad", ".ssd", ".dsd", ".adl", ".adm", ".ads", ".hdm", ".xdf", ".dim", ".2hd", ".dsk", ".hfe", ".apd", ".dc42", ".image", ".d88", ".d77", ".d68", ".88d", ".fdd", ".imd", ".td0", ".fdi", ".trd", ".scl", ".stx", ".2mg", ".2img", ".po", ".raw" };
+        static readonly string[] Images = { ".ipf", ".adf", ".g64", ".img", ".ima", ".st", ".mgt", ".sad", ".ssd", ".dsd", ".adl", ".adm", ".ads", ".hdm", ".xdf", ".dim", ".2hd", ".dsk", ".hfe", ".apd", ".akai", ".dc42", ".image", ".d88", ".d77", ".d68", ".88d", ".fdd", ".imd", ".td0", ".fdi", ".trd", ".scl", ".stx", ".2mg", ".2img", ".po", ".raw" };
 
         static bool Has(string[] list, string name) { return Array.IndexOf(list, Ext(name)) >= 0; }
 

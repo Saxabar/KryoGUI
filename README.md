@@ -45,7 +45,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   writing goes past it: before a write, the confirmation tells when tracks are left out. Repeat it after changing a drive.
 - **Analyze**: recognises the disk, chooses the preset and lists its files in the Files page. From a drive it reads only what
   is needed: track 0 for most disks, track 2 as well for 40-track disks, tracks 4 and 5 as well in doubtful cases (SAM Coupe,
-  damaged or unformatted disks), then the tracks of the folders. It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, CP/M (Morrow, Osborne, Kaypro, standard 8"),
+  damaged or unformatted disks), then the tracks of the folders. It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, Akai and Ensoniq samplers, CP/M (Morrow, Osborne, Kaypro, standard 8"),
   X68000, PC-98, FM Towns, BBC (ADFS and DFS) and Acorn Archimedes disks, and tells when the result is uncertain.
   A disk without data is reported as unformatted or erased. A copy protection further
   in the disk is not looked for: read the disk and use Protections.
@@ -125,7 +125,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   known yet: the program warns when the name needs it.
 - **Files**: lists and extracts the files of PC, MSX, Atari ST, PC-98, FM Towns and X68000 disks (FAT12), of Acorn Archimedes disks
   (ADFS D, E and F), of BBC disks (ADFS S, M and L, Olivetti Prodest PC 128S included, and single density DFS), of
-  SAM Coupe and Spectrum +D disks, of Spectrum TR-DOS disks (extracted as Hobeta files, with their type and address), of Amiga disks (OFS and FFS, 880K and 1760K) of Macintosh disks (MFS and HFS, 400K, 800K and 1.44M) of Apple II and IIgs disks (ProDOS) and of CP/M disks (Morrow Micro-Decision with one and two sides, Osborne 1, Executive and Vixen, Kaypro II, 1 and 4, and the standard 8" format with 26 sectors in single density), from a sector image,
+  SAM Coupe and Spectrum +D disks, of Spectrum TR-DOS disks (extracted as Hobeta files, with their type and address), of Amiga disks (OFS and FFS, 880K and 1760K) of Macintosh disks (MFS and HFS, 400K, 800K and 1.44M) of Apple II and IIgs disks (ProDOS), of Akai (S900, S950, S1000, S3000) and Ensoniq (EPS, EPS-16 Plus, ASR, VFX-SD, SD-1) disks and of CP/M disks (Morrow Micro-Decision with one and two sides, Osborne 1, Executive and Vixen, Kaypro II, 1 and 4, and the standard 8" format with 26 sectors in single density), from a sector image,
   an HFE, an APD, a dump, or the floppy in the drive. An image, a dump and the disk just read are listed at once; a floppy in the drive is
   listed by Analyze. A floppy is read only
   where needed: the first tracks for the list, then the tracks
@@ -143,6 +143,10 @@ The code is limited to C# 5, the newest version that compiler supports.
   the others are extracted as they are. CP/M files are always as long as their last record of 128 bytes; those of the user areas
   from 1 to 15 go in folders `USER1`, `USER2`... The second part of an Apple IIgs file is a separate file that ends with `.rsrc`; the
   type of ProDOS files is not kept.
+  The files of Akai disks are extracted as they are, with the type and the sampler in the extension: `.S1` is a sample of an S1000 and
+  `.P9` a program of an S900; `.S9C` is a compressed sample of an S950. Those of the Ensoniq samplers become EFE files, or EFA on 1.6M
+  disks, with the header that other programs for these samplers expect; those of the VFX-SD and SD-1 end with `.SD1` and have no header.
+  Samples are not converted to WAV.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
@@ -158,6 +162,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   sector images; 2MG to PO and back. DIM images with 9 sectors of 1024 bytes (2HS and
   2HDE) and FDI images of the ZX Spectrum keep the number and the state of every sector: they can be written, and become HFE, D88 and IMD.
   A normal TR-DOS disk becomes a TRD image, and a TRD image becomes HFE, D88 and IMD. An SCL image, which has only the files, is put on a 640K disk and does the same.
+  Akai and Ensoniq images have the size of those of other computers, and are recognised by their content: they become HFE and IMD, and back.
   Amiga ADF, IPF and G64 are not converted; an ADF with more than 80 cylinders can be trimmed.
 - **Trim** (one of the destinations of the Write page): saves a copy of an image without what is after the end of its disk: the last 3 cylinders of an
   80-cylinder PC-98 or X68000 image, the cylinders after the 80th of an Amiga ADF (some copy programs format 82 of them), or the tracks that a BBC disk does not have (a 160K ADFS or a 40-track DFS disk in a longer image). It
@@ -166,7 +171,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 ## Limits
 
 - Sector analysis handles IBM MFM and FM, AmigaDOS and Macintosh or Apple II 3.5" GCR only. IMG files use 512-byte sectors, 1024-byte
-  sectors for PC-98 type and Archimedes disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
+  sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
 - Files cannot be listed on C64 disks and on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of Morrow, Osborne and Kaypro and the standard 8" ones are known: every computer had its own layout.
 - Single density (FM) sectors are decoded on every disk, but only BBC DFS, Osborne 1 and standard 8" CP/M disks are recognised and listed. The others
   can be written from D88, FDD, IMD and TD0 images.
@@ -194,7 +199,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 `tests\CoreTest.cs` is a command line tool for the decoder and the converters (`list`, `toimg`, `toadf`, `tohfe`,
 `toraw`, `detect`, `trim`, `files`, `extract`, `compare`). Build it with every core file:
 
-    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Convert.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
+    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Convert.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
 
 ## License
 

@@ -202,6 +202,16 @@ namespace KryoFluxGui
         /// <summary>Volume of a CP/M disk with a known layout, null when this is something else.</summary>
         internal CpmVolume OpenCpm() { return image != null || Live && !done.Contains(0) ? null : CpmVolume.OpenCpm(this, Track(0)); }
 
+        /// <summary>Volume of an Akai or Ensoniq disk, null when this is something else.</summary>
+        internal Volume OpenSampler()
+        {
+            if (Live && !done.Contains(0)) return null;
+            int akai = image != null ? AkaiVolume.Blocks(image) : AkaiVolume.Blocks(Track(0));
+            if (akai > 0) return new AkaiVolume(this, akai);
+            int ensoniq = image != null ? EnsoniqVolume.Blocks(image) : EnsoniqVolume.Blocks(Track(0));
+            return ensoniq > 0 ? new EnsoniqVolume(this, ensoniq) : null;
+        }
+
         /// <summary>Tells a SAM Coupe or Spectrum +D disk by its directory.</summary>
         public bool IsSam
         {
@@ -335,9 +345,14 @@ namespace KryoFluxGui
             Sector best = null;
             TrackAnalysis a = Track(physical * 2 + head);
             if (a != null)
+            {
+                // 2HS disks of the X68000 count from 10, up to 18. The Akai ones have a sector 10 too, but nothing after it.
+                bool from10 = false;
+                if (size == 1024) foreach (Sector s in a.Best().Values) from10 |= s.C == cylinder && s.R > 10 && s.N == 3;
                 foreach (Sector s in a.Best().Values)
-                    if (s.C == cylinder && (s.R == record || size == 1024 && s.R == record + 9) && 128 << (s.N & 7) == size && // 2HS disks of the X68000 count from 10
+                    if (s.C == cylinder && (s.R == record || from10 && s.R == record + 9) && 128 << (s.N & 7) == size &&
                          (best == null || !best.DataOk && s.DataOk)) best = s;
+            }
             if (best != null && best.DataOk) { ok = true; return best.Data; }
             if (needed) Retry(physical);
             return best == null ? null : best.Data;
@@ -402,9 +417,11 @@ namespace KryoFluxGui
         /// <summary>Lists the disk. For a live disk the result is complete only when nothing is wanted any more.</summary>
         public static Volume Open(DiskSource d)
         {
-            int acorn = d.ArchimedesSectors, amiga = d.AmigaSectors; bool pc;
-            Volume v = acorn > 0 ? AdfsVolume.Open(d, acorn) : amiga > 0 ? new AmigaVolume(d, amiga) : d.IsProDos(out pc) ? new ProDosVolume(d, pc) : d.IsMac(out pc) ? new MacVolume(d, pc)
-                : d.IsBbcAdfs ? AdfsVolume.OpenBbc(d) : d.IsSam ? new SamVolume(d) : d.IsTrDos ? new TrDosVolume(d) : d.DfsSides > 0 ? new DfsVolume(d, d.DfsSides) : d.OpenCpm() ?? (Volume)FatVolume.OpenFat(d);
+            // Their images have the same size as those of other computers.
+            Volume sampler = d.OpenSampler();
+            int acorn = sampler != null ? 0 : d.ArchimedesSectors, amiga = d.AmigaSectors; bool pc;
+            Volume v = sampler ?? (acorn > 0 ? AdfsVolume.Open(d, acorn) : amiga > 0 ? new AmigaVolume(d, amiga) : d.IsProDos(out pc) ? new ProDosVolume(d, pc) : d.IsMac(out pc) ? new MacVolume(d, pc)
+                : d.IsBbcAdfs ? AdfsVolume.OpenBbc(d) : d.IsSam ? new SamVolume(d) : d.IsTrDos ? new TrDosVolume(d) : d.DfsSides > 0 ? new DfsVolume(d, d.DfsSides) : d.OpenCpm() ?? (Volume)FatVolume.OpenFat(d));
             if (v != null) v.Files.Sort(delegate(DiskFile x, DiskFile y) { return string.Compare(x.Path, y.Path, StringComparison.OrdinalIgnoreCase); });
             return v;
         }
@@ -497,7 +514,7 @@ namespace KryoFluxGui
             byte[] boot; int size, sectors, sides;
             if (!d.Start(out boot, out size, out sectors, out sides)) return null;
             if (!v.FromBoot(boot, size) && !v.FromMedia(size, sectors, sides))
-                throw new InvalidDataException(boot == null ? "The boot sector cannot be read, so the format of the disk is unknown." : "No known file system found. Files can be listed on PC, MSX, Spectrum TR-DOS, Atari ST, PC-98, FM Towns, X68000, Archimedes, BBC, SAM Coupe, Amiga, Macintosh, Apple II ProDOS and CP/M (Morrow, Osborne, Kaypro, standard 8\") disks.");
+                throw new InvalidDataException(boot == null ? "The boot sector cannot be read, so the format of the disk is unknown." : "No known file system found. Files can be listed on PC, MSX, Spectrum TR-DOS, Atari ST, PC-98, FM Towns, X68000, Archimedes, BBC, SAM Coupe, Amiga, Macintosh, Apple II ProDOS, Akai, Ensoniq and CP/M (Morrow, Osborne, Kaypro, standard 8\") disks.");
             v.human = v.bytes == 1024 && boot != null && boot[0] == 0x60;
             v.LoadFat();
             v.ReadFolder("", v.RootSectors(), 0);

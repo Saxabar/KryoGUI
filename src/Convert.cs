@@ -61,6 +61,17 @@ namespace KryoFluxGui
             return g;
         }
 
+        /// <summary>Images of Akai and Ensoniq disks, which have the size of others: the content tells. Null when the file is something else.</summary>
+        internal static Geometry Sampler(byte[] b) { int akai = AkaiVolume.Blocks(b); return Sampler(akai, akai > 0 ? 0 : EnsoniqVolume.Blocks(b)); }
+
+        /// <summary>The same from track 0 of a disk.</summary>
+        internal static Geometry Sampler(TrackAnalysis a) { int akai = AkaiVolume.Blocks(a); return Sampler(akai, akai > 0 ? 0 : EnsoniqVolume.Blocks(a)); }
+
+        static Geometry Sampler(int akai, int ensoniq)
+        {
+            return akai > 0 ? AkaiVolume.GeometryOf(akai) : ensoniq > 0 ? EnsoniqVolume.GeometryOf(ensoniq) : null;
+        }
+
         /// <summary>Raw sector images accepted for conversion, recognised by size. Null when unknown.</summary>
         public static Geometry FromSize(long size)
         {
@@ -182,6 +193,8 @@ namespace KryoFluxGui
             string note;
             byte[] b = File.ReadAllBytes(path);
             if (TrDosVolume.IsImage(path, b)) return TrDosVolume.LoadImage(b);
+            Geometry sampler = Geometry.Sampler(b);
+            if (sampler != null) return LoadPlain(b, sampler);
             // Some have the size of a PC or Macintosh image.
             if (DiskSource.IsBbcAdfsImage(b)) return LoadBbc(path, b);
             int dfs = DfsVolume.Sides(b, path);
@@ -196,6 +209,11 @@ namespace KryoFluxGui
                 && BitConverter.ToUInt16(b, 19) == b.Length / 512 || b[512] == (g.Sectors == 9 ? 0xF8 : 0xFA) && b[513] == 0xFF && b[514] == 0xFF)) { g.Cylinders = 80; g.Heads = 1; }
             if (b.Length == Geometry.Pc98LongBytes) throw new InvalidDataException(LongImage);
             if (g == null) throw new InvalidDataException(string.Format("Unsupported image size: {0} bytes", b.Length));
+            return LoadPlain(b, g);
+        }
+
+        static CellDisk LoadPlain(byte[] b, Geometry g)
+        {
             CellDisk d = new CellDisk(g.Cylinders, g.Heads);
             for (int c = 0; c < g.Cylinders; c++)
                 for (int h = 0; h < g.Heads; h++)
@@ -439,6 +457,9 @@ namespace KryoFluxGui
             Dictionary<int, Sector> all = new Dictionary<int, Sector>();
             Dictionary<int, int> sizes = new Dictionary<int, int>();
             int odd = 0, fromZero = 0;
+            Geometry sampler = null;
+            foreach (Dictionary<int, TrackAnalysis> an in readings) { TrackAnalysis start; if (sampler == null && an.TryGetValue(0, out start)) sampler = Geometry.Sampler(start); }
+            bool ensoniq = sampler != null && sampler.FirstSector == 0;
             foreach (Dictionary<int, TrackAnalysis> an in readings)
             {
                 int step = DetectStep(an);
@@ -454,8 +475,8 @@ namespace KryoFluxGui
                         Sector s = seen.N == 1 && seen.H != t.Key % 2 ? OnSide(seen, t.Key % 2) : seen;
                         int count;
                         sizes.TryGetValue(s.N, out count); sizes[s.N] = count + 1;
-                        if (s.R == 0 && s.N == 2) fromZero++;
-                        if (s.N < 1 || s.N > 3 || s.C != t.Key / 2 / step || s.H != t.Key % 2 || s.R == 0 && s.N == 2) { odd++; continue; }
+                        if (s.R == 0 && s.N == 2 && !ensoniq) fromZero++;
+                        if (s.N < 1 || s.N > 3 || s.C != t.Key / 2 / step || s.H != t.Key % 2 || s.R == 0 && s.N == 2 && !ensoniq) { odd++; continue; }
                         Sector old;
                         if (!all.TryGetValue(s.Key, out old) || !old.DataOk && (s.DataOk || old.Data == null)) all[s.Key] = s;
                     }
@@ -476,7 +497,7 @@ namespace KryoFluxGui
             }
             // Some CP/M computers have 512 byte sectors from 0: the first of every track would be lost.
             if (n == 2 && fromZero * 2 > perTrack.Count * readings.Count) throw new InvalidDataException("The sectors of this disk are numbered from 0, as on some CP/M computers: choose IMD.");
-            // Only Acorn disks number the sectors from 0.
+            // Only Acorn and Ensoniq disks number the sectors from 0.
             int zeros = 0;
             foreach (Sector s in all.Values) if (s.R == 0) zeros++;
             int first = zeros * 2 > perTrack.Count ? 0 : 1;
@@ -494,6 +515,7 @@ namespace KryoFluxGui
                 cyl = fmTotal > 400 || fmTotal == 0 && cyl > 42 ? 80 : 40;
                 foreach (Sector s in all.Values) if ((s.C >= cyl || s.H >= heads) && s.DataOk && !Uniform(s.Data, 0, s.Data.Length)) extra++;
             }
+            else if (sampler != null && sampler.SectorBytes == size && sampler.FirstSector == first) { cyl = sampler.Cylinders; heads = sampler.Heads; spt = sampler.Sectors; }
             else if (n == 1)
             {
                 Sector map;
