@@ -509,11 +509,10 @@ namespace KryoFluxGui
             associateButton = MakeButton("", delegate { Associate(); });
             Row(t, "Disk images", Flow(associateButton), null);
             Label types = new Label(); types.AutoSize = true; types.ForeColor = SystemColors.GrayText;
-            types.Text = "Opens disk images, RAW files, SIT and HQX archives with KryoGUI from Windows. ZIP, 7z and RAR are left alone. A type that belongs to another program stays there, and KryoGUI is added to its Open with menu.";
+            types.Text = "Opens disk images, RAW and SCP files, SIT and HQX archives with KryoGUI from Windows. ZIP, 7z and RAR are left alone. A type that belongs to another program stays there, and KryoGUI is added to its Open with menu.";
             NoteRow(t, types);
             ShowAssociations();
             Row(t, "KryoGUI", Link("https://github.com/Saxabar/KryoGUI"), null);
-            Row(t, "E-mail", Link("mailto:saxabar@gmail.com"), null);
             Row(t, "DTC", Link("https://www.kryoflux.com/?page=download"), null);
             return Page("Settings", t);
         }
@@ -541,7 +540,7 @@ namespace KryoFluxGui
         /// <summary>An address that is opened in the browser of the user.</summary>
         LinkLabel Link(string address)
         {
-            LinkLabel l = new LinkLabel(); l.Text = address.Replace("mailto:", ""); l.AutoSize = true;
+            LinkLabel l = new LinkLabel(); l.Text = address; l.AutoSize = true;
             l.LinkClicked += delegate
             {
                 try { System.Diagnostics.Process.Start(address); }
@@ -2196,7 +2195,7 @@ namespace KryoFluxGui
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin|*.*|*.*";
+                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin;*.scp|*.*|*.*";
                 // Often the disk just read is the one to open.
                 string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) || sourceFile == workFile ? OutputFolder(sourceFile) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
                 if (Directory.Exists(near)) d.InitialDirectory = near;
@@ -2254,7 +2253,7 @@ namespace KryoFluxGui
         {
             string folder = TempFiles.NewFolder("archive");
             List<string> entries = new List<string>();
-            SetStatus("Opening the archive...");
+            SetStatus(path.EndsWith(".scp", StringComparison.OrdinalIgnoreCase) ? "Opening the SCP file..." : "Opening the archive...");
             Background(delegate
             {
                 string problem = "";

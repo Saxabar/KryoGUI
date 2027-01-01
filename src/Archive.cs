@@ -9,7 +9,7 @@ using System.Text;
 
 namespace KryoFluxGui
 {
-    /// <summary>Takes the disk images out of ZIP, 7z, RAR, StuffIt and BinHex files, also when one is inside another.</summary>
+    /// <summary>Takes the disk images out of ZIP, 7z, RAR, StuffIt and BinHex files, also when one is inside another. An SCP file counts as an archive that holds a RAW dump.</summary>
     public static class Archive
     {
         delegate byte[] Reader();
@@ -23,9 +23,9 @@ namespace KryoFluxGui
         }
 
         const int Largest = 1 << 30;
-        static readonly string[] Extensions = { ".zip", ".7z", ".rar", ".sit", ".hqx" };
+        static readonly string[] Extensions = { ".zip", ".7z", ".rar", ".sit", ".hqx", ".scp" };
         /// <summary>The extensions to open from Windows: images, RAW files and the archives of the Mac, not the common ones.</summary>
-        public static string[] OpenTypes { get { List<string> l = new List<string>(Images); l.Add(".sit"); l.Add(".hqx"); return l.ToArray(); } }
+        public static string[] OpenTypes { get { List<string> l = new List<string>(Images); l.Add(".scp"); l.Add(".sit"); l.Add(".hqx"); return l.ToArray(); } }
 
         /// <summary>Files that the Write page can use.</summary>
         static readonly string[] Images = { ".ipf", ".adf", ".g64", ".img", ".ima", ".st", ".mgt", ".sad", ".ssd", ".dsd", ".adl", ".adm", ".ads", ".hdm", ".xdf", ".dim", ".2hd", ".dsk", ".hfe", ".apd", ".akai", ".dc42", ".image", ".d88", ".d77", ".d68", ".88d", ".fdd", ".imd", ".td0", ".fdi", ".trd", ".scl", ".udi", ".stx", ".2mg", ".2img", ".po", ".raw" };
@@ -66,6 +66,7 @@ namespace KryoFluxGui
 
         static void Extract(byte[] b, string folder, int depth, List<string> found, HashSet<string> dumps, List<string> problems)
         {
+            if (Scp.Is(b)) { AddDump(b, folder, found); return; }
             List<Entry> entries = Entries(b);
             foreach (Entry e in entries)
             {
@@ -89,7 +90,13 @@ namespace KryoFluxGui
                 if (image && !archive && D88.Is("x" + Ext(last)) && D88.Split(data).Count > 1) archive = true;
                 if (archive)
                 {
-                    if (depth < 3) Extract(data, folder, depth + 1, found, dumps, problems);
+                    if (Scp.Is(data))
+                    {
+                        try { AddDump(data, SafePath(folder, name.Substring(0, name.Length - Ext(last).Length)), found); }
+                        catch (InvalidDataException x) { problems.Add(last + ": " + x.Message); }
+                        catch (NotSupportedException x) { problems.Add(last + ": " + x.Message); }
+                    }
+                    else if (depth < 3) Extract(data, folder, depth + 1, found, dumps, problems);
                     continue;
                 }
                 // Mac files often have no extension: their content tells what they are.
@@ -100,6 +107,20 @@ namespace KryoFluxGui
                 File.WriteAllBytes(file, data);
                 if (Ext(last) != ".raw" || dumps.Add(Path.GetDirectoryName(file))) found.Add(file);
             }
+        }
+
+        static void AddDump(byte[] scp, string folder, List<string> found)
+        {
+            string first = null;
+            SortedDictionary<int, byte[]> tracks = Scp.Streams(scp);
+            Directory.CreateDirectory(folder);
+            foreach (KeyValuePair<int, byte[]> t in tracks)
+            {
+                string file = Path.Combine(folder, string.Format("track{0:00}.{1}.raw", t.Key / 2, t.Key % 2));
+                File.WriteAllBytes(file, t.Value);
+                if (first == null) first = file;
+            }
+            found.Add(first);
         }
 
         /// <summary>In a ZIP of a Mac this part is another file.</summary>
@@ -127,7 +148,7 @@ namespace KryoFluxGui
                 path = Path.Combine(path, part == "" ? "_" : part);
             }
             string file = path;
-            for (int n = 2; File.Exists(file); n++) file = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path) + " (" + n + ")" + Path.GetExtension(path));
+            for (int n = 2; File.Exists(file) || Directory.Exists(file); n++) file = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path) + " (" + n + ")" + Path.GetExtension(path));
             return file;
         }
 

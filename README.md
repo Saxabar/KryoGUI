@@ -20,7 +20,7 @@ opening images and RAW dumps, listing, extracting and changing files, converting
 So it can help also those who have a [Greaseweazle](https://github.com/keirf/greaseweazle) or another board, or only an emulator or a Gotek.
 KryoGUI does not drive the other boards, but it can share files with their programs. The one of Greaseweazle saves KryoFlux streams when the name
 of the file ends with the track and the side, like `disk00.0.raw`: KryoGUI opens the same kind of files. In the other direction, that program accepts
-RAW files, HFE and many other images that KryoGUI creates. SCP files are not supported. IPF and G64 images can only be written, with DTC.
+RAW files, HFE and many other images that KryoGUI creates. KryoGUI also opens SCP files, which the programs of SuperCard Pro and Greaseweazle save. IPF and G64 images can only be written, with DTC.
 
 ## Requirements
 
@@ -123,6 +123,9 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **DSK images of Amstrad CPC, PCW and Spectrum +3 disks** (CPCEMU format, normal and extended): opened by their content, since MSX and Macintosh images use the
   same extension. Wrong checksums, deleted sectors, odd numbers and sectors larger than the track are written again as they are. Of the weak
   sectors, kept as several readings, only the first reading is written: a protection that needs them does not work. They cannot be created.
+- **SCP files** (SuperCard Pro, Greaseweazle and others) are opened like a RAW dump in an archive: the map, the files, the protection report, the images and
+  writing work in the same way, and the file is not changed. With only one revolution there is nothing to compare, so weak bits are not
+  noticed. SCP files cannot be created.
 - **UDI images** (ZX Spectrum): they hold all the bytes of every track, so also custom formats can be written to a disk. They can become HFE, IMD and, when
   the disk is a normal one, D88, TRD or a sector image; UDI images cannot be created. The tracks of version 1.1 with weak bits or with both densities are refused, and
   the checksum of the file is not verified.
