@@ -145,6 +145,18 @@ namespace KryoFluxGui
             return disk.Read(track / 2, track % 2, n % perTrack + 1, n * BlockBytes, BlockBytes, needed, out ok);
         }
 
+        static string KindOf(DiskFile f) { return Path.GetExtension(f.Path); }
+
+        public override bool HasSounds(DiskFile f) { return Array.IndexOf(new string[] { ".S9", ".S9C", ".S1", ".S3" }, KindOf(f)) >= 0; }
+
+        protected override List<Sound> Sounds(DiskFile f, byte[] b)
+        {
+            string kind = KindOf(f);
+            List<Sound> l = new List<Sound>();
+            l.Add(kind == ".S1" ? Samples.Akai1000(b, 150) : kind == ".S3" ? Samples.Akai1000(b, 192) : Samples.Akai900(b, kind == ".S9C"));
+            return l;
+        }
+
         public override byte[] ReadFile(DiskFile f)
         {
             byte[] r = new byte[f.Size];
@@ -313,6 +325,10 @@ namespace KryoFluxGui
             }
             return bad;
         }
+
+        public override bool HasSounds(DiskFile f) { return entries[f].Type == Instrument; }
+
+        protected override List<Sound> Sounds(DiskFile f, byte[] b) { return Samples.Ensoniq(b, BlockBytes); }
 
         public override byte[] ReadFile(DiskFile f)
         {

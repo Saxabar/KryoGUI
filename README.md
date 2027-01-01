@@ -169,7 +169,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   The files of Akai disks are extracted as they are, with the type and the sampler in the extension: `.S1` is a sample of an S1000 and
   `.P9` a program of an S900; `.S9C` is a compressed sample of an S950. Those of the Ensoniq samplers become EFE files, or EFA on 1.6M
   disks, with the header that other programs for these samplers expect; those of the VFX-SD and SD-1 end with `.SD1` and have no header.
-  Samples are not converted to WAV.
+  `Extract samples as WAV...`, in the menu of the right button, saves the samples of the selected files (S900, S950 also compressed, S1000, S3000, and
+  the instruments of the EPS, EPS-16 Plus and ASR) as 16 bit WAV files, with their sample rate, note and loop. An instrument with more samples becomes a
+  folder; one that continues on another disk cannot be converted.
 - **Changing the files of an image** (Files page): in the plain sector images of PC, Atari ST, MSX, PC-98, FM Towns, X68000, Amiga and Macintosh disks
   (IMG, ST, DSK, HDM, XDF, ADF...) files and folders can be added with `Add...` or dragged from Windows into the list, renamed and deleted, and
   new folders made with the right button. The changes stay in a temporary copy until the button with

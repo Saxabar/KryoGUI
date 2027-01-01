@@ -615,7 +615,7 @@ namespace KryoFluxGui
             ContextMenuStrip menu = new ContextMenuStrip();
             ToolStripItem text = menu.Items.Add("Open as text", null, delegate { OpenListed(false); }), hex = menu.Items.Add("Open as hexadecimal", null, delegate { OpenListed(true); });
             menu.Items.Add(new ToolStripSeparator());
-            ToolStripItem extract = menu.Items.Add("Extract selected...", null, delegate { ExtractFiles(false); });
+            ToolStripItem extract = menu.Items.Add("Extract selected...", null, delegate { ExtractFiles(false); }), sounds = menu.Items.Add("Extract samples as WAV...", null, delegate { ExtractSounds(); });
             menu.Items.Add(new ToolStripSeparator());
             ToolStripItem add = menu.Items.Add("Add files...", null, delegate { AddFiles(); }), folder = menu.Items.Add("New folder...", null, delegate { NewFolder(); });
             ToolStripItem rename = menu.Items.Add("Rename...", null, delegate { RenameFile(); }), delete = menu.Items.Add("Delete...", null, delegate { DeleteFiles(); });
@@ -626,6 +626,8 @@ namespace KryoFluxGui
                 e.Cancel = busy || chosen == 0 && !CanEdit;
                 text.Enabled = hex.Enabled = chosen == 1 && fileList.SelectedItems[0].Tag is DiskFile;
                 extract.Enabled = chosen > 0;
+                sounds.Visible = volume is AkaiVolume || volume is EnsoniqVolume;
+                sounds.Enabled = chosen > 0 && Listed(false).Exists(volume.HasSounds);
                 add.Enabled = folder.Enabled = CanEdit;
                 add.Text = SelectedFolder == "" ? "Add files..." : "Add files to " + SelectedFolder + "...";
                 folder.Text = SelectedFolder == "" ? "New folder..." : "New folder in " + SelectedFolder + "...";
@@ -866,6 +868,34 @@ namespace KryoFluxGui
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 Volume v = volume;
                 ReadListed(delegate { foreach (DiskFile f in chosen) v.ReadFile(f); }, delegate { SaveFiles(v, targets, target); });
+            });
+        }
+
+        /// <summary>The samples of the selected files, or of the files in the selected folders.</summary>
+        void ExtractSounds()
+        {
+            Guard(delegate
+            {
+                Volume v = volume;
+                List<DiskFile> chosen = v == null ? new List<DiskFile>() : Listed(false).FindAll(v.HasSounds);
+                if (chosen.Count == 0) throw new ArgumentException("Select the files with the samples.");
+                string target = AskFolder(extractFolder != "" ? extractFolder : readFolder.Text);
+                if (target == null) return;
+                extractFolder = target;
+                ReadListed(delegate { foreach (DiskFile f in chosen) v.ReadFile(f); }, delegate
+                {
+                    int saved = 0;
+                    List<string> problems = new List<string>();
+                    Background(delegate { saved = v.ExtractSounds(chosen, target, problems); }, delegate(Exception e)
+                    {
+                        if (e != null) { Fail(e); return; }
+                        SetBusy(false);
+                        string m = string.Format("{0} saved to {1}.", saved == 1 ? "1 WAV file" : saved + " WAV files", target);
+                        foreach (string s in problems) Log(s);
+                        Log(m); SetStatus(m);
+                        if (problems.Count > 0) Ask.Show(m + "\r\n\r\n" + string.Join("\r\n", problems.GetRange(0, Math.Min(15, problems.Count)).ToArray()) + (problems.Count > 15 ? "\r\n..." : ""), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                });
             });
         }
 

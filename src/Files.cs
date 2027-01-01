@@ -560,6 +560,42 @@ namespace KryoFluxGui
             }
         }
 
+        // ---- Sounds of the samplers ----
+
+        /// <summary>Whether a file can hold sounds.</summary>
+        public virtual bool HasSounds(DiskFile f) { return false; }
+
+        /// <summary>The sounds of a file already read. A file that does not make sense throws.</summary>
+        protected virtual List<Sound> Sounds(DiskFile f, byte[] b) { return new List<Sound>(); }
+
+        /// <summary>
+        /// Saves the sounds as WAV files and returns how many. A file with more than one sound becomes a folder. Nothing is replaced: a used name gets a number.
+        /// </summary>
+        public int ExtractSounds(IEnumerable<DiskFile> files, string folder, List<string> problems)
+        {
+            int count = 0;
+            foreach (DiskFile f in files)
+            {
+                List<Sound> l;
+                byte[] b = ReadFile(f);
+                if (f.Damaged) problems.Add(f.Path + ": " + f.Problem);
+                try { l = Sounds(f, b); }
+                catch (InvalidDataException e) { problems.Add(f.Path + ": " + e.Message); continue; }
+                if (l.Count == 0) problems.Add(f.Path + ": no samples in it");
+                string to = System.IO.Path.Combine(folder, f.Path);
+                to = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(to), SafeName(System.IO.Path.GetFileNameWithoutExtension(to)));
+                if (l.Count > 1) to = Unique(to, Directory.Exists);
+                foreach (Sound s in l)
+                {
+                    string path = Unique(l.Count > 1 ? System.IO.Path.Combine(to, SafeName(s.Name)) : to, delegate(string x) { return File.Exists(x + ".wav"); }) + ".wav";
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                    File.WriteAllBytes(path, s.Wave());
+                    count++;
+                }
+            }
+            return count;
+        }
+
         public void Extract(Dictionary<DiskFile, string> targets)
         {
             foreach (KeyValuePair<DiskFile, string> t in targets)
