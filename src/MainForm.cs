@@ -2297,7 +2297,7 @@ namespace KryoFluxGui
         /// <summary>Makes an image the source, chooses its preset and lists its files and the conversions that suit it.</summary>
         void OpenImage(string path)
         {
-            string text = "", preset = "", problem = ""; string[] targets = new string[0];
+            string text = "", preset = "", problem = ""; string[] targets = new string[0]; int last = 0;
             DiskSource disk = null; Volume v = null;
             SetStatus("Analyzing...");
             Background(delegate
@@ -2305,6 +2305,7 @@ namespace KryoFluxGui
                 try
                 {
                     text = ImageConvert.Identify(path, out targets, out preset);
+                    last = ImageConvert.LastCylinder(path);
                     v = OpenVolume(path, out disk, out problem);
                 }
                 catch (Exception e) { if (!IsExpected(e)) throw; text = e.Message; }
@@ -2318,6 +2319,7 @@ namespace KryoFluxGui
                 Profile now = presetBox.SelectedItem as Profile;
                 // A saved preset for the same kind of disk stays.
                 if (preset != "" && (now == null || now.Name != preset && now.Base != preset)) presetBox.SelectedIndex = presetBox.FindStringExact(preset);
+                Extend(last);
                 FillDestinations(targets);
                 sourceFormat.Text = text;
                 if (editNote == "") { Log("Opened: " + ShownName(path)); Log(text); }
@@ -2329,6 +2331,17 @@ namespace KryoFluxGui
                 SetBusy(false); // now it is known whether the files can be changed
                 if (tabs.SelectedIndex == 0) tabs.SelectedIndex = 1; // there is nothing to read
             });
+        }
+
+        int extended; // last track to write, when it was moved for an image that goes further than its preset
+
+        /// <summary>Some protected disks have data after the last track of their format: it has to be written too.</summary>
+        void Extend(int last)
+        {
+            if (extended > 0 && writeEnd.Value == extended && applied != null) writeEnd.Value = Limit(applied.LastWritten(driveKind.SelectedIndex), 0, 83);
+            extended = 0;
+            if (last <= writeEnd.Value || last > 83) return;
+            writeEnd.Value = extended = last;
         }
 
         /// <summary>The destinations of the Write page: the drives and what the image can become.</summary>

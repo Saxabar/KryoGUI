@@ -11,6 +11,7 @@ namespace KryoFluxGui
         public bool HeaderOk, DataOk;
         public bool Deleted;            // data mark F8
         public byte[] Data;
+        public int OnTrack;            // bytes of Data that are really on the track, 0 when all: a sector can be larger than its place
         public bool Undecoded;          // Data is only zeros, because the bytes on the disk have no meaning
         public byte[] Tag;              // 12 more bytes of the Mac sectors
         public bool Restored;           // good only with the pulses that the drive has lost put back
@@ -507,7 +508,9 @@ namespace KryoFluxGui
             return n;
         }
 
-        static int SectorBytes(Sector s, bool fm) { return (fm ? 24 : 44) + (s.Data == null ? 0 : (fm ? 9 : 18) + s.Data.Length); }
+        static int SectorBytes(Sector s, bool fm) { return (fm ? 24 : 44) + (s.Data == null ? 0 : (fm ? 9 : 18) + Written(s)); }
+
+        static int Written(Sector s) { return s.OnTrack > 0 ? s.OnTrack : s.Data.Length; }
 
         /// <summary>
         /// Encodes any sectors in the given order, with their wrong checksums and missing data. lost counts the last ones,
@@ -548,9 +551,9 @@ namespace KryoFluxGui
                 Fill(o, gap, fm ? 11 : 22);
                 if (s.Data != null)
                 {
-                    byte[] d = new byte[s.Data.Length + 1];
+                    byte[] d = new byte[Written(s) + 1];
                     d[0] = (byte)(s.Deleted ? 0xF8 : 0xFB);
-                    s.Data.CopyTo(d, 1);
+                    Array.Copy(s.Data, 0, d, 1, d.Length - 1);
                     Fill(o, 0, sync);
                     if (fm) FmBlock(o, marks, d, s.DataOk || !s.HeaderOk); else Block(o, marks, d, s.DataOk || !s.HeaderOk);
                 }

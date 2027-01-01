@@ -11,7 +11,7 @@ namespace KryoFluxGui
     /// D88 images of the Japanese computers: every sector has its header, its state and its density, so odd formats and
     /// wrong checksums are kept. A file can hold several disks, one after another. The FDD images of PC-98 disks (Virtual98) are
     /// read here too: they have the same description of the sectors, without their state. IMD and TD0 images become the same thing, like
-    /// the FDI ones of the ZX Spectrum and the DIM ones with odd numbers of the sectors.
+    /// the FDI ones of the ZX Spectrum, the DSK ones of Amstrad and Spectrum +3 disks and the DIM ones with odd numbers of the sectors.
     /// </summary>
     public sealed class D88
     {
@@ -27,16 +27,17 @@ namespace KryoFluxGui
         public int Media;
         public int Broken;              // TD0: sectors damaged in the file itself
         public int Unused, Nameless;    // TD0: sectors that DOS did not use, without their data, and sectors without a header, left out
+        public int Weak;                // DSK: sectors with more readings, of which only the first is used
         public int Mixed;               // sectors left out, because their density is not that of the track
 
         public bool HighDensity { get { return Media == 0x20; } }
 
-        /// <summary>FDI and DIM images are read here only when they need it: the content tells.</summary>
+        /// <summary>FDI, DIM and DSK images are read here only when they need it: the content tells.</summary>
         public static bool Is(string path)
         {
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (Array.IndexOf(Extensions, ext) >= 0) return true;
-            if (ext != ".fdi" && ext != ".dim" || !File.Exists(path)) return false;
+            if (ext != ".fdi" && ext != ".dim" && ext != ".dsk" || !File.Exists(path)) return false;
             byte[] b = new byte[512];
             long length;
             using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -44,12 +45,12 @@ namespace KryoFluxGui
                 length = f.Length;
                 if (f.Read(b, 0, b.Length) < b.Length) return false;
             }
-            return ext == ".fdi" ? SpectrumFdi.Is(b) : Dim.IsNine(b, length);
+            return ext == ".dsk" ? Cpcemu.Is(b) : ext == ".fdi" ? SpectrumFdi.Is(b) : Dim.IsNine(b, length);
         }
 
         public string MediaName
         {
-            get { return Kind == "IMD" || Kind == "TD0" || Kind == "FDI" ? (HighDensity ? "high" : "double") + " density rate" : Media == 0x20 ? "2HD" : Media == 0x10 ? "2DD" : Media == 0x30 ? "1D" : Media == 0x40 ? "1DD" : "2D"; }
+            get { return Kind == "IMD" || Kind == "TD0" || Kind == "FDI" || Kind == "DSK" ? (HighDensity ? "high" : "double") + " density rate" : Media == 0x20 ? "2HD" : Media == 0x10 ? "2DD" : Media == 0x30 ? "1D" : Media == 0x40 ? "1DD" : "2D"; }
         }
 
         /// <summary>Size of the disk that begins here, 0 when there is none.</summary>
@@ -183,10 +184,11 @@ namespace KryoFluxGui
             if (IsFdd(b)) return ParseFdd(b);
             if (Imd.Is(b)) return Imd.Parse(b);
             if (Td0.Is(b)) return Td0.Parse(b);
+            if (Cpcemu.Is(b)) return Cpcemu.Parse(b);
             if (SpectrumFdi.Is(b)) return SpectrumFdi.Parse(b);
             if (b.Length >= 512 && Dim.IsNine(b, b.Length)) return Dim.ReadNine(b);
             int size = DiskAt(b, 0);
-            if (size == 0) throw new InvalidDataException("This is not a D88, FDD (Virtual98), IMD or TD0 image, or its header is damaged.");
+            if (size == 0) throw new InvalidDataException("This is not a D88, FDD (Virtual98), DSK, IMD or TD0 image, or its header is damaged.");
             size = Math.Min(size, b.Length);
             D88 d = new D88();
             d.Name = NameAt(b, 0); d.Media = b[0x1B];

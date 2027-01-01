@@ -78,6 +78,7 @@ namespace KryoFluxGui
                 List<Sector> l = t.Value.FindAll(delegate(Sector s) { return s.HeaderOk && s.N < 7; });
                 if (l.Count == 0 || l.Count > 255) continue;
                 bool cylinders = false, heads = false, sizes = false;
+                if (l.Exists(delegate(Sector s) { return s.N > 7; })) throw new InvalidDataException(string.Format("Track {0}.{1} has sectors that an IMD image cannot hold.", t.Key / 2, t.Key % 2));
                 foreach (Sector s in l) { cylinders |= s.C != t.Key / 2; heads |= s.H != t.Key % 2; sizes |= s.N != l[0].N; }
                 m.WriteByte((byte)((d.HighDensity ? 0 : 2) + (d.Single.Contains(t.Key) ? 0 : 3)));
                 m.WriteByte((byte)(t.Key / 2));

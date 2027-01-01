@@ -110,6 +110,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   another image, can become an IMD; TD0 images cannot be created. Those compressed by the first versions of Teledisk or split in more files
   are refused. When a TD0 was made without the free sectors, the program tells it and fills them with the byte F6.
   When a sector is damaged in the TD0 file itself, only that sector is marked as wrong.
+- **DSK images of Amstrad CPC, PCW and Spectrum +3 disks** (CPCEMU format, normal and extended): opened by their content, since MSX and Macintosh images use the
+  same extension. Wrong checksums, deleted sectors, odd numbers and sectors larger than the track are written again as they are. Of the weak
+  sectors, kept as several readings, only the first reading is written: a protection that needs them does not work. They cannot be created.
 - **UDI images** (ZX Spectrum): they hold all the bytes of every track, so also custom formats can be written to a disk. They can become HFE, IMD and, when
   the disk is a normal one, D88, TRD or a sector image; UDI images cannot be created. The tracks of version 1.1 with weak bits or with both densities are refused, and
   the checksum of the file is not verified.
@@ -206,7 +209,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   and, when the sectors are standard, to sector images and DIM; sector images, DIM, FDD, FDI, IMD, TD0 and HFE to D88.
   IMD and TD0 to HFE and, when the format is known, to sector images; any image with MFM or FM sectors to IMD. STX images to HFE and, when they have normal sectors, to
   sector images; 2MG to PO and back. DIM images with 9 sectors of 1024 bytes (2HS and
-  2HDE) and FDI images of the ZX Spectrum keep the number and the state of every sector: they can be written, and become HFE, D88 and IMD.
+  2HDE) and FDI images of the ZX Spectrum, and the DSK images of emulators for Amstrad CPC, PCW and Spectrum +3 disks (both versions), keep the number and the state of every sector: they can be written, and become HFE, D88 and IMD.
   A normal TR-DOS disk becomes a TRD image, and a TRD image becomes HFE, D88 and IMD. An SCL image, which has only the files, is put on a 640K disk and does the same.
   Akai and Ensoniq images have the size of those of other computers, and are recognised by their content: they become HFE and IMD, and back.
   Amiga ADF, IPF and G64 are not converted; an ADF with more than 80 cylinders can be trimmed.

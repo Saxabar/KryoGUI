@@ -104,6 +104,14 @@ namespace KryoFluxGui
     public static class ImageConvert
     {
         static string Ext(string path) { return Path.GetExtension(path).ToLowerInvariant(); }
+        /// <summary>The last cylinder with sectors, in the images that list them, 0 for the others.</summary>
+        internal static int LastCylinder(string path)
+        {
+            int last = 0;
+            if (D88.Is(path)) foreach (int key in D88.Load(path).Tracks.Keys) last = Math.Max(last, key / 2);
+            return last;
+        }
+
         static bool HasCells(string path) { return Ext(path) == ".hfe" || Ext(path) == ".apd" || D88.Is(path) || Stx.Is(path) || Udi.Is(path); }
 
         /// <summary>Any image as the cells of its tracks, ready to be written or saved in another format.</summary>
@@ -304,11 +312,17 @@ namespace KryoFluxGui
                     // Only disks of the Spectrum are in these images.
                     r.Text = "Spectrum disk with its own format" + r.Text.Substring(Math.Max(0, r.Text.IndexOf(" ("))); r.Preset = ""; r.Note = "";
                 }
+                else if (d88.Kind == "DSK" && !r.Text.StartsWith("Spectrum") && !r.Text.StartsWith("Amstrad") && (guessed || r.Preset.StartsWith("Atari") || r.Preset.StartsWith("MSX")))
+                {
+                    r.Preset = r.Text.Contains("(9 sectors of 512 bytes") && r.Text.Contains("one side") ? "Spectrum +3 / Amstrad PCW 180K (3\" drive)" : "";
+                    r.Text = "Amstrad or Spectrum +3 disk with its own format" + r.Text.Substring(Math.Max(0, r.Text.IndexOf(" ("))); r.Note = "";
+                }
                 else if (old && r.Preset != "" && !r.Preset.StartsWith("Ensoniq") && (r.Preset.StartsWith("Atari") && guessed || FromZero(d88)))
                 {
                     r.Text = "CP/M or another old computer" + r.Text.Substring(r.Text.IndexOf(" (")); r.Preset = ""; r.Note = "";
                 }
                 note = string.Format(" - {2} image, {0}{1}.", d88.MediaName, d88.Name == "" ? "" : ", \"" + d88.Name + "\"", d88.Kind);
+                if (d88.Weak > 0) note += string.Format(" Weak sectors: {0}. They are written with fixed data, so the copy protection may not work.", d88.Weak);
                 if (d88.Mixed > 0) note += string.Format(" Left out, because in another density than their track: {0} sectors.", d88.Mixed);
                 if (d88.Nameless > 0) note += string.Format(" Left out, because they have no header: {0} sectors.", d88.Nameless);
                 if (d88.Broken > 0) note += string.Format(" The file is damaged: {0} sectors are wrong.", d88.Broken);

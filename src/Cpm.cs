@@ -137,7 +137,7 @@ namespace KryoFluxGui
             int most = -1;
             List<Layout> all = Suitable(first);
             bool ok, certain = false;
-            if (first == null || all.Exists(delegate(Layout l) { return l.Careful && l.First == 1; }))
+            if (first == null || new List<Sector>(first.Best().Values).Exists(delegate(Sector s) { return s.R == 1 && s.N == 2; }))
             {
                 int size = d.Bytes == null ? 0 : d.Bytes.Length;
                 byte[] boot = d.Read(0, 0, 1, 0, 512, false, out ok), fat = d.Read(0, 0, 2, 512, 512, false, out ok);
@@ -146,7 +146,7 @@ namespace KryoFluxGui
                 else
                 {
                     Layout own = Amstrad(boot, out certain);
-                    if (own != null && (first == null ? size == own.Cylinders * own.Sides * own.PerTrack * own.SectorBytes : first.Best().Count == own.PerTrack || certain))
+                    if (own != null && (first == null ? size == own.Cylinders * own.Sides * own.PerTrack * own.SectorBytes : first.Best().Count >= own.PerTrack || certain))
                     {
                         if (certain) all.Clear();
                         all.Add(own);
