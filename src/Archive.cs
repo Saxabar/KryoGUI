@@ -54,7 +54,7 @@ namespace KryoFluxGui
             try { Extract(File.ReadAllBytes(path), folder, 0, found, dumps, problems); }
             catch (Exception e)
             {
-                if (!(e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException || e is OutOfMemoryException)) throw;
+                if (!(e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException || e is OutOfMemoryException || e is PathTooLongException)) throw;
                 throw new InvalidDataException("This archive is damaged.");
             }
             if (found.Count == 0) throw new InvalidDataException(problems.Count > 0 ? problems[0] : "This archive has no disk image or RAW dump that can be used.");
@@ -74,7 +74,8 @@ namespace KryoFluxGui
                 try { data = e.Read(); }
                 catch (InvalidDataException x) { if (image || archive) problems.Add(last + ": " + x.Message); continue; }
                 catch (NotSupportedException x) { if (image || archive) problems.Add(last + ": " + x.Message); continue; }
-                if (image && !archive && D88.Is(last) && D88.Split(data).Count > 1) archive = true;
+                // Only the extension: a Mac name can have characters that Windows refuses.
+                if (image && !archive && D88.Is("x" + Ext(last)) && D88.Split(data).Count > 1) archive = true;
                 if (archive)
                 {
                     if (depth < 3) Extract(data, folder, depth + 1, found, dumps, problems);
@@ -123,7 +124,8 @@ namespace KryoFluxGui
             if (Starts(b, 0, 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07)) return Rar(b);
             if (IsStuffIt(b, 0)) return StuffIt(b, 0);
             if (IsStuffIt(b, 128)) return StuffIt(b, 128); // after a MacBinary header
-            if (Starts(b, 0, 0x53, 0x74, 0x75, 0x66, 0x66, 0x49, 0x74)) throw new NotSupportedException("StuffIt 5 archives are not supported, only the classic ones: extract the image first.");
+            if (IsStuffIt5(b, 0)) return StuffIt5(b, 0);
+            if (IsStuffIt5(b, 128)) return StuffIt5(b, 128);
             if (Encoding.ASCII.GetString(b, 0, Math.Min(b.Length, 8192)).Contains("BinHex 4.0")) return BinHex(b);
             List<Entry> disks = new List<Entry>();
             foreach (KeyValuePair<string, byte[]> d in D88.Split(b))
@@ -614,6 +616,59 @@ namespace KryoFluxGui
                     if (method == 0) r = Part(b, data, size);
                     else if (method == 1) r = Expand(Part(b, data, packed), size);
                     else if (method == 13) r = new StuffIt13(Part(b, data, packed)).Decode(size);
+                    else throw new NotSupportedException("Unsupported StuffIt compression (" + method + "): extract the image first.");
+                    if (r.Length != size || Crc16(r) != sum) throw new InvalidDataException("Wrong checksum: the archive is damaged.");
+                    return r;
+                }));
+                p = data + packed;
+            }
+            return l;
+        }
+
+        static bool IsStuffIt5(byte[] b, int at) { return Starts(b, at, 0x53, 0x74, 0x75, 0x66, 0x66, 0x49, 0x74, 0x20) && b.Length > at + 100 && b[at + 82] == 5; }
+
+        /// <summary>
+        /// StuffIt 5: an entry after the other, each with the position of its folder. Only the data fork is of interest: disk images
+        /// have nothing in the other one.
+        /// </summary>
+        static List<Entry> StuffIt5(byte[] b, int at)
+        {
+            List<Entry> l = new List<Entry>();
+            Dictionary<int, string> folders = new Dictionary<int, string>();
+            for (int p = at + Big(b, at + 94, 4); p >= at && p + 48 <= b.Length; )
+            {
+                if (!Starts(b, p, 0xA5, 0xA5, 0xA5, 0xA5)) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
+                int header = Big(b, p + 6, 2), flags = b[p + 9], name = Big(b, p + 30, 2), size = Big(b, p + 34, 4), packed = Big(b, p + 38, 4), sum = Big(b, p + 42, 2);
+                bool folder = (flags & 0x40) != 0;
+                int data = p + header;
+                if (header < 48) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
+                if (folder && size == -1) { p = data; continue; } // the end of a folder, without a name
+                int method = folder ? 0 : b[p + 46], text = p + 48 + (folder ? 0 : b[p + 47]);
+                string parent;
+                folders.TryGetValue(Big(b, p + 26, 4), out parent);
+                string n = parent + MacName(b, text, name);
+                if (folder) folders[p - at] = n + "/";
+                // A second header has the type of the file and the size of the resource fork.
+                bool resources = (b[data + 1] & 1) != 0;
+                data += b[p + 4] == 1 ? 36 : 32;
+                if (resources)
+                {
+                    int skip = Big(b, data + 4, 4);
+                    data += 14 + b[data + 13];
+                    if (skip < 0 || skip > b.Length - data) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
+                    data += skip;
+                }
+                if (folder) { p = data; continue; }
+                if (size < 0 || packed < 0 || packed > b.Length - data) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
+                int start = data;
+                if (size > 0) l.Add(new Entry(n, delegate
+                {
+                    byte[] r;
+                    if (size > Largest) throw new InvalidDataException("This StuffIt archive is damaged.");
+                    if ((flags & 0x20) != 0) throw new NotSupportedException("Archives with a password are not supported.");
+                    if (method == 15) return new Arsenic(Part(b, start, packed)).Decode(size); // with its own checksum
+                    if (method == 0) r = Part(b, start, size);
+                    else if (method == 13) r = new StuffIt13(Part(b, start, packed)).Decode(size);
                     else throw new NotSupportedException("Unsupported StuffIt compression (" + method + "): extract the image first.");
                     if (r.Length != size || Crc16(r) != sum) throw new InvalidDataException("Wrong checksum: the archive is damaged.");
                     return r;

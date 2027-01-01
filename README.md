@@ -85,10 +85,10 @@ The code is limited to C# 5, the newest version that compiler supports.
   is then right, and the list of the sectors says so.
 - **Archives**: ZIP, 7z, RAR, StuffIt (`.sit`) and BinHex (`.hqx`) files can be chosen as the source, also
   one inside another. Their images and RAW dumps are extracted to a temporary folder, and a list lets you choose when there is more than
-  one. Every checksum is verified. The program opens ZIP, 7z (LZMA, LZMA2, Deflate), classic StuffIt (stored, RLE and the usual
-  LZ77 + Huffman of StuffIt 3, except its predefined tables) and BinHex by itself. RAR files are opened by the `tar` program of Windows 10 version
+  one. Every checksum is verified. The program opens ZIP, 7z (LZMA, LZMA2, Deflate), StuffIt (classic and version 5: stored, RLE, the usual
+  LZ77 + Huffman of StuffIt 3, except its predefined tables, and the usual Arsenic of StuffIt 5) and BinHex by itself. RAR files are opened by the `tar` program of Windows 10 version
   1803 or later; for the variants it does not know (some RAR 4 files, names in other alphabets) by 7-Zip or WinRAR, when
-  installed. StuffIt 5, passwords and multi-volume archives are not supported.
+  installed. StuffIt X (`.sitx`), passwords and multi-volume archives are not supported.
 - **D88 and FDD images** (PC-88, PC-98, X1, FM-7, X68000): sector numbers, sizes, single density tracks, deleted marks and wrong
   checksums are written as the image describes them; tracks missing from the image are written without sectors. A file with several disks is opened like an
   archive, with a list to choose from. An image whose tracks hold more data than a real one can be opened, but not written.
