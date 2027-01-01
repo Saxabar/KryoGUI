@@ -3,13 +3,14 @@
 A small Windows program that reads and writes floppy disks with a KryoFlux board. It drives the official
 `DTC.exe`, which is not included.
 
-Version 0.7. Website: https://saxabar.github.io/KryoGUI/
+Version 0.8. Website: https://saxabar.github.io/KryoGUI/
 
 ![KryoGUI with the track map and the disk map](docs/screenshot.png)
 
 **Status: work in progress.** The decoder and the converters are verified on real dumps. On real hardware, a 3.5"
-720K disk has been written, read back and compared successfully, and the Files page works with PC floppies in 3.5"
-and 5.25" drives and with an 800K Archimedes one (ADFS D).
+720K disk, an 880K Amiga one and a 400K Macintosh one have been written, read back and compared successfully, and the last two work
+on an Amiga and on a Macintosh 128K. The Files page works with PC floppies in 3.5" and 5.25" drives and with an 800K Archimedes one
+(ADFS D).
 
 ## Requirements
 
@@ -206,7 +207,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 `tests\CoreTest.cs` is a command line tool for the decoder and the converters (`list`, `toimg`, `toadf`, `tohfe`,
 `toraw`, `detect`, `trim`, `files`, `extract`, `compare`). Build it with every core file:
 
-    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Convert.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
+    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Arsenic.cs src\Convert.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
 
 ## License
 
