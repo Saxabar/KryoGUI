@@ -565,7 +565,7 @@ namespace KryoFluxGui
             Narrow(extractButton, extractAllButton, addButton, deleteButton);
             Row(t, "", Flow(extractButton, extractAllButton, addButton, deleteButton), null);
             filesInfo = new Label(); filesInfo.AutoSize = true; filesInfo.ForeColor = SystemColors.GrayText;
-            NoteRow(t, filesInfo);
+            filesInfo.Dock = DockStyle.Bottom; filesInfo.Padding = new Padding(0, 5, 0, 2);
             labelBox = new TextBox(); labelBox.Width = 88; labelBox.MaxLength = 11; labelBox.Margin = new Padding(3, 4, 3, 3);
             labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangeLabel(); } };
             labelButton = MakeButton("Set", delegate { ChangeLabel(); });
@@ -612,7 +612,8 @@ namespace KryoFluxGui
                 if (dropped != null) BeginInvoke((MethodInvoker)delegate { AddPaths(dropped, into[0]); });
             };
             TabPage p = Page("Files", t);
-            p.Controls.Add(fileList); fileList.BringToFront();
+            p.Controls.Add(filesInfo); p.Controls.Add(fileList); fileList.BringToFront();
+            p.SizeChanged += delegate { filesInfo.MaximumSize = new Size(Math.Max(100, p.DisplayRectangle.Width), 0); };
             return p;
         }
 
@@ -627,19 +628,17 @@ namespace KryoFluxGui
             catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; return null; }
         }
 
-        /// <summary>Shows in the Files page what OpenVolume found. Returns what to add to the status line.</summary>
-        string ShowVolume(string path, DiskSource disk, Volume v, string problem)
+        /// <summary>Shows in the Files page what OpenVolume found.</summary>
+        void ShowVolume(DiskSource disk, Volume v, string problem)
         {
             fileList.Items.Clear(); labelBox.Text = ""; volume = v; filesDisk = v == null ? null : disk; LocateFiles();
-            if (v == null) { filesInfo.Text = path + "\r\n" + problem; return ""; }
+            if (v == null) { filesInfo.Text = problem; return; }
             ShowFiles();
-            return string.Format(" - {0} listed in the Files page.", v.Files.Count == 1 ? "1 file" : v.Files.Count + " files");
         }
 
         /// <summary>Fills the Files page after an analysis, using the tracks it has already read.</summary>
         void ListAnalyzed(string folder, ICollection<int> read, int step)
         {
-            string detected = status.Text;
             filesDisk = DiskSource.FromDrive(folder, "Floppy in drive " + Drives[filesDrive]);
             filesDisk.Step = step;
             filesDisk.Added(folder, read, false);
@@ -648,13 +647,13 @@ namespace KryoFluxGui
             {
                 volume = v;
                 ShowFiles();
-                SetStatus(detected + string.Format(" - {0} listed in the Files page.", v.Files.Count == 1 ? "1 file" : v.Files.Count + " files"));
+                SetStatus("Floppy analyzed.");
             }, delegate(Exception e)
             {
                 // The format is known anyway: many originals have no standard file system.
-                filesInfo.Text = filesDisk.Name + "\r\n" + e.Message;
+                filesInfo.Text = e.Message;
                 Log("Files not listed: " + e.Message);
-                SetStatus(detected);
+                SetStatus("Floppy analyzed.");
             });
         }
 
@@ -692,12 +691,14 @@ namespace KryoFluxGui
             while (next < folders.Count) ShowFolder(folders[next++]);
             fileList.EndUpdate(); fileList.FitName();
             labelBox.Text = volume.Label;
-            string s = string.Format("{0}K {4}disk{1}, {2} files, {3:N0} bytes free.", volume.KBytes, volume.Label == "" ? "" : " \"" + volume.Label + "\"", volume.Files.Count, volume.FreeBytes, volume.Kind == "" ? "" : volume.Kind + " ");
+            string s = string.Format("{0}, {1:N0} bytes free.", volume.Files.Count == 1 ? "1 file" : volume.Files.Count + " files", volume.FreeBytes);
             if (volume.DamagedFolders > 0) s += " Some folders are damaged: files may be missing from the list.";
             if (volume.TableDamaged) s += " The file table is damaged: some files may be incomplete.";
-            filesInfo.Text = filesDisk.Name + "\r\n" + s;
-            Log(s); SetStatus(s);
+            filesInfo.Text = s;
+            Log(DiskTitle + ", " + s);
         }
+
+        string DiskTitle { get { return volume.KBytes + "K " + (volume.Kind == "" ? "" : volume.Kind + " ") + "disk" + (volume.Label == "" ? "" : " \"" + volume.Label + "\""); } }
 
         /// <summary>
         /// Runs work, which decodes sectors. When the disk is in the drive, reads the tracks that work asked for and
@@ -1044,7 +1045,7 @@ namespace KryoFluxGui
                 if (output == null) return;
                 int longest = 20;
                 foreach (ListViewItem i in fileList.Items) longest = Math.Max(longest, i.Text.Length);
-                List<string> l = new List<string>(filesInfo.Text.Replace("\r\n", "\n").Split('\n'));
+                List<string> l = new List<string>(new string[] { filesDisk.Name, DiskTitle + ", " + filesInfo.Text });
                 l.Add(""); l.Add("Name".PadRight(longest) + "Size".PadLeft(12) + "  " + "Date".PadRight(16) + "  Attributes");
                 foreach (ListViewItem i in fileList.Items)
                 {
@@ -1819,7 +1820,7 @@ namespace KryoFluxGui
                     if (more != null) { Analyze(folder, read, more); return; }
                     ApplyDetected(r);
                     if (r.HasFiles) ListAnalyzed(folder, read, r.Step);
-                    else filesInfo.Text = "Floppy in drive " + Drives[filesDrive] + "\r\n" + r.Text;
+                    else filesInfo.Text = r.Text;
                 });
             });
         }
@@ -1831,7 +1832,7 @@ namespace KryoFluxGui
             if (r.Note != "") Log("Note: " + r.Note.Trim());
             Log(r.Preset != "" ? "Preset chosen: " + r.Preset : "No preset chosen: read the disk as \"Unknown disk\".");
             sourceFormat.Text = Describe(r, true);
-            SetStatus(sourceFormat.Text);
+            SetStatus("Floppy analyzed.");
         }
 
         void ApplyDetectedPreset(FormatDetector r)
@@ -1890,7 +1891,7 @@ namespace KryoFluxGui
                 }, delegate(Exception e)
                 {
                     if (now != folder) { dumpFolder = packedFolder = now; packedFile = archive; packedTarget = target; packedProfile = p; }
-                    if (e == null) ShowVolume(now, disk, v, problem);
+                    if (e == null) ShowVolume(disk, v, problem);
                     if (now != folder) { Log("7z archive created: " + archive); if (old != "") RemoveFolder(Path.GetDirectoryName(old)); }
                     if (unpacked != null)
                         failure = new IOException((now == folder ? "The 7z archive was not created, the RAW files are in their folder: " : "The 7z archive is ready, but the folder of the RAW files could not be deleted: ")
@@ -2121,8 +2122,10 @@ namespace KryoFluxGui
                 sourceFormat.Text = text;
                 if (editNote == "") { Log("Opened: " + ShownName(path)); Log(text); }
                 string done = editNote; editNote = "";
-                SetStatus(text + ShowVolume(ShownName(path), disk, v, problem != "" ? problem : text));
-                if (done != "") { Log(done); SetStatus(done); }
+                ShowVolume(disk, v, problem != "" ? problem : text);
+                // The format is under the preset and the files are in their page.
+                if (done != "") Log(done);
+                SetStatus(done != "" ? done : "Image opened.");
                 SetBusy(false); // now it is known whether the files can be changed
                 if (tabs.SelectedIndex == 0) tabs.SelectedIndex = 1; // there is nothing to read
             });
@@ -2151,7 +2154,7 @@ namespace KryoFluxGui
             DescribeDump(folder);
         }
 
-        /// <summary>What a dump holds, for the status line.</summary>
+        /// <summary>What a dump holds, shown under the preset.</summary>
         static string Describe(FormatDetector r, bool firstTracks)
         {
             if (!firstTracks) return string.Format("Format unknown: the dump has none of the tracks {0}-{1}.", FormatDetector.FirstTrack, FormatDetector.FinalTrack);
@@ -2199,8 +2202,9 @@ namespace KryoFluxGui
                 ApplyDetectedPreset(r);
                 string s = sourceFormat.Text = Describe(r, first);
                 if (problem != "") Log("Files not listed: " + problem);
-                s += ShowVolume(ShownName(folder), disk, v, problem != "" ? problem : s);
-                Log(s); SetStatus(s + " " + Summary());
+                Log(s);
+                ShowVolume(disk, v, problem != "" ? problem : s);
+                SetStatus("Dump opened. " + Summary());
             });
         }
 

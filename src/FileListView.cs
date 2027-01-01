@@ -127,14 +127,14 @@ namespace KryoFluxGui
             Items.Add(i);
         }
 
-        /// <summary>The name takes the room left by the other columns.</summary>
+        /// <summary>The name takes the room left by the other columns and by the vertical bar, which may appear later.</summary>
         public void FitName()
         {
             if (filling || Columns.Count == 0) return;
             int others = 0;
             foreach (ColumnHeader c in Columns) if (c.Index > 0) others += c.Width;
             filling = true;
-            Columns[0].Width = Math.Max(90, ClientSize.Width - others - 4);
+            Columns[0].Width = Math.Max(90, Width - SystemInformation.VerticalScrollBarWidth - others - 6);
             filling = false;
         }
 
