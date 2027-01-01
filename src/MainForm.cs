@@ -1277,7 +1277,7 @@ namespace KryoFluxGui
 
         enum Range { Start, End, Only, OnlySide, All }
 
-        /// <summary>Right click on a track of the map: the tracks to read or to write, for the page that is open, and the file of this track.</summary>
+        /// <summary>Right click on a track of the map: the file of this track, and the tracks to write in the Write page or to read in the others.</summary>
         ContextMenuStrip TrackMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -1292,18 +1292,15 @@ namespace KryoFluxGui
 
         bool FillTrackMenu(ContextMenuStrip menu, int key)
         {
-            bool write = tabs.SelectedIndex == 1, choose = tabs.SelectedIndex < 2 && (write ? writeStart : startTrack).Enabled, dump = dumpFolder != "" && !busy;
-            if (!choose && !dump) return false;
+            if (busy) return false;
+            bool write = tabs.SelectedIndex == 1, choose = (write ? writeStart : startTrack).Enabled, dump = dumpFolder != "";
             string what = write ? "Write" : "Read", track = "track " + TrackName(key);
             menu.Items.Clear();
-            if (dump)
-            {
-                menu.Items.Add("Export " + track + "...", null, delegate { ExportTrack(key); }).Enabled = map.AnalysisOf(key) != null;
-                menu.Items.Add("Import " + track + "...", null, delegate { ImportTrack(key); }).Enabled = CanChangeDump;
-                menu.Items.Add("Re-read " + track + (FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = FromDrive && CanChangeDump;
-                if (!choose) return true;
-                menu.Items.Add(new ToolStripSeparator());
-            }
+            menu.Items.Add("Export " + track + (dump ? "..." : " (RAW dumps only)"), null, delegate { ExportTrack(key); }).Enabled = dump && map.AnalysisOf(key) != null;
+            menu.Items.Add("Import " + track + (dump ? "..." : " (RAW dumps only)"), null, delegate { ImportTrack(key); }).Enabled = dump && CanChangeDump;
+            menu.Items.Add("Re-read " + track + (!dump ? " (RAW dumps only)" : FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = dump && FromDrive && CanChangeDump;
+            if (!choose) return true;
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(string.Format("{0} from track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Start, key); });
             menu.Items.Add(string.Format("{0} up to track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.End, key); });
             menu.Items.Add(new ToolStripSeparator());
@@ -1316,6 +1313,7 @@ namespace KryoFluxGui
 
         void ChooseTracks(Range range, int key)
         {
+            if (tabs.SelectedIndex > 1) tabs.SelectedIndex = 0; // where the choice is seen
             bool write = tabs.SelectedIndex == 1;
             NumericUpDown first = write ? writeStart : startTrack, last = write ? writeEnd : endTrack;
             ComboBox side = write ? writeSide : sideBox;
