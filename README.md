@@ -38,6 +38,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   dump or a disk image; the last two can also be in an archive. Opening a file tells its format, chooses its preset and lists
   its files; those of a floppy are listed when asked in the Files page. From a drive the program reads or formats, from a dump it creates images or writes a disk, from an image it writes
   or converts. The drive to write to is always chosen by hand in the Write page, and no preset selects it.
+  A file or the folder of a dump can also be dragged from Windows on the window. On the list of the files of an image that can be changed, it is added to the image instead.
   The source can also be given on the command line, `KryoGUI.exe "C:\disks\game.adf"`: an image, an archive, a `.raw` file or the
   folder of a dump. This also works by dropping a file on the icon of the program, or with Windows' *Open with*. The program then starts on the Files page.
 - **Read**: stream files plus an optional image. Existing dumps are never overwritten. DTC adds `_s0` or `_s1` to the name of
@@ -87,7 +88,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   click for the whole revolution, Enlarge for a larger window. Nothing is drawn below for C64 disks, whose sectors are not decoded.
 - **Disk map** (tab next to the flux graph): the two sides of the disk as circles, with the first track outside and the index at the
   top. Every sector is where it is on the disk, with the colours of the track map; the gaps of a track with errors are red, those of
-  an unstable one are orange. The mouse tells track and sector, a click selects the track. `Enlarge` opens it in a larger window.
+  an unstable one are orange. The mouse tells track and sector, a click selects the track. `Enlarge` opens it in a larger window, `Save PNG`
+  saves it as a picture with the name of the disk and the meaning of the colours.
 - **Re-read doubtful tracks**: more revolutions on those tracks only. The better capture is kept and the
   replaced one is moved to a `replaced-N` folder.
 - **One track of a dump**: right-click it in the map. `Export track` saves its stream file, such as `track40.1.raw`; `Import track` puts a
@@ -95,7 +97,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   `imported-N` folder and not used any more. A dump in an archive can only be exported from.
   `Re-read track` reads only that track and side again, good or not, with the revolutions set next to `Re-read doubtful tracks`, and keeps the better
   capture: open the dump, then choose the drive that holds the disk as the source.
-- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD, SCL and UDI (Spectrum TR-DOS and others), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
+- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MSA (Atari ST), MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD, SCL and UDI (Spectrum TR-DOS and others), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
   APD, BBC ADFS (`.ads`, `.adm`, `.adl`), BBC DFS (`.ssd`, `.dsd`, in single density) and Acorn Archimedes ADF through a temporary stream dump. Archimedes and Amiga ADF files are told apart by their size.
   Every write must be confirmed. Stream-based writes, which DTC cannot
   verify, can be read back and compared sector by sector.
@@ -133,6 +135,9 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **UDI images** (ZX Spectrum): they hold all the bytes of every track, so also custom formats can be written to a disk. They can become HFE, IMD and, when
   the disk is a normal one, D88, TRD or a sector image; UDI images cannot be created. The tracks of version 1.1 with weak bits or with both densities are refused, and
   the checksum of the file is not verified.
+- **MSA images** (Atari ST): the same sectors as an ST image in a smaller file, with or without compression. They are opened, written to a disk and converted,
+  and can be made from a dump, an ST image, or the HFE or STX of a normal disk. To change their files, convert them to ST first.
+  ST and MSA images can have up to 84 cylinders and 11 sectors on a track. Eleven sectors are written with the shortest gaps and with cells 2% shorter, or they would not fit.
 - **STX images** (Atari ST, Pasti): the tracks are built again from what the image describes: position and speed of the sectors,
   weak bits, wrong checksums, sectors inside others or without data, long tracks, and tracks with a format of their own. The program
   lists the protected tracks. Weak bits are written as pulses that can be read in two ways. An STX holds only what the drive
@@ -162,7 +167,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   ADF, D64, G64...), HFE for PC-type disks, D88 for PC-type and Japanese disks, IMD for any disk with MFM or FM sectors, PO and 2MG for Apple II, APD for Archimedes, DUF for X68000. When reading a disk the RAW files are always
   kept. With a dump as the source the same images are made without the disk, with the name and in the folder of the page.
   DTC creates the image of the preset; when the dump has re-read tracks the program does it, joining the good sectors.
-  The preset `Unknown disk` gives only the RAW files. To turn an IMG, DIM, D88, IMD, TD0, STX, 2MG, HFE, APD or BBC image into RAW, use the Write page with `RAW dump` as the
+  The preset `Unknown disk` gives only the RAW files. To turn an IMG, DIM, D88, IMD, TD0, STX, MSA, 2MG, HFE, APD or BBC image into RAW, use the Write page with `RAW dump` as the
   destination: no disk is written.
   APD (Archimedes Protected Disk) images keep one revolution of every track as it is, so most protections of Archimedes
   disks survive, single density tracks included. Weak bits and variable speed tracks do not: keep the RAW files too.
@@ -221,7 +226,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M
   drive or in a 3.5" 300 rpm drive, where the data is slowed down to keep its place on the disk.
 - **Image conversions** (in the Write page): the conversions that suit the image are added to the destinations. What starts from a RAW dump is in the Read page, what starts from an image file in the Write page.
-  Sector images (IMG, ST, MGT, SAD, DSK, HDM, XDF, Archimedes ADF) and X68000 DIM to each other, to HFE and, for Archimedes, to
+  Sector images (IMG, ST, MSA, MGT, SAD, DSK, HDM, XDF, Archimedes ADF) and X68000 DIM to each other, to HFE and, for Archimedes, to
   APD; HFE and APD back to sector images; an HFE of an Amiga disk to ADF. BBC images to HFE and back. D88 images to HFE
   and, when the sectors are standard, to sector images and DIM; sector images, DIM, FDD, FDI, IMD, TD0 and HFE to D88.
   IMD and TD0 to HFE and, when the format is known, to sector images; any image with MFM or FM sectors to IMD. STX images to HFE and, when they have normal sectors, to

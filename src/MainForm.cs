@@ -110,6 +110,9 @@ namespace KryoFluxGui
                 try { BeginInvoke((MethodInvoker)delegate { DtcExited(code); }); } catch (InvalidOperationException) { }
             };
             timer.Interval = 80;
+            AllowDrop = true;
+            DragOver += delegate(object s, DragEventArgs e) { e.Effect = CanOpen(e); };
+            DragDrop += delegate(object s, DragEventArgs e) { OpenDropped(e); };
             timer.Tick += delegate { Drain(); CheckStop(); if (!busy) SaveLog(); };
             timer.Start();
             SetBusy(false);
@@ -168,8 +171,9 @@ namespace KryoFluxGui
             tools.Controls.Add(fluxRevolution); tools.Controls.Add(enlarge);
             graph.Controls.Add(flux); graph.Controls.Add(tools);
             DiskView circles = new DiskView(map); circles.Dock = DockStyle.Fill;
-            FlowLayoutPanel diskTools = new FlowLayoutPanel(); diskTools.Dock = DockStyle.Right; diskTools.AutoSize = true; diskTools.BackColor = SystemColors.Window;
+            FlowLayoutPanel diskTools = new FlowLayoutPanel(); diskTools.Dock = DockStyle.Right; diskTools.AutoSize = true; diskTools.FlowDirection = FlowDirection.TopDown; diskTools.WrapContents = false; diskTools.BackColor = SystemColors.Window;
             diskTools.Controls.Add(MakeButton("Enlarge", delegate { EnlargeDisk(); }));
+            diskTools.Controls.Add(MakeButton("Save PNG...", delegate { SaveDiskMap(); }));
             disk.Controls.Add(circles); disk.Controls.Add(diskTools);
             details.TabPages.Add(list); details.TabPages.Add(graph); details.TabPages.Add(disk);
             details.SelectedIndexChanged += delegate { ShowFlux(map.Selected); };
@@ -431,6 +435,7 @@ namespace KryoFluxGui
             ToD88 = new Conversion("D88", "d88", "For the emulators of Japanese computers. Keeps the number, the density and the wrong checksums of every sector, so odd formats survive, but not the most complex protections."),
             ToImd = new Conversion("IMD (ImageDisk)", "imd", "For CP/M and other old computers, single density included. Keeps the number, the size and the state of every sector, so odd formats survive, but not the most complex protections."),
             To2mg = new Conversion("2MG (Apple II, IIgs)", "2mg", "For the emulators of the Apple IIgs: the same sectors as a PO image, after a header."),
+            ToMsa = new Conversion("MSA (Atari ST)", "msa", "For Atari ST emulators: the same sectors as an ST image, in a smaller file. A copy protection is lost."),
             ToDuf = new Conversion("DUF (protected X68000)", "duf", "For XM6 Pro-68k, only for disks with the protection on track 4.1, such as Alien Syndrome. Creates the .duf image and a second file with that track: copy the second one to the Data folder of the emulator."),
             CheckOnly = new Conversion("Check only (nothing saved)", "check", "Reads the tracks and shows which are good, unstable or damaged, and the files. Nothing is saved: the files just read are deleted when another disk is checked or the program ends.");
 
@@ -445,6 +450,7 @@ namespace KryoFluxGui
             l.Add(new Conversion(name + " image", "image", type.StartsWith("22") ? "Keeps the data of every track as it is, for protected disks." : "Holds only the data of the sectors: a copy protection is lost."));
             if (type == "9" && extension == ".po") l.Add(To2mg);
             if (type != "4" && type != "3") return l;
+            if (extension == ".st") l.Add(ToMsa);
             l.Add(ToHfe);
             l.Add(ToHfe3);
             if (extension == ".adf") l.Add(ToApd);
@@ -475,8 +481,9 @@ namespace KryoFluxGui
         /// <summary>The conversions of the Write page, from one image file to another.</summary>
         static readonly Conversion[] ImageConversions =
         {
-            new Conversion("RAW dump", "raw", "An IMG, DIM, D88, FDD, FDI, IMD, TD0, STX, HFE or APD image becomes a folder of RAW files, for the chosen drive type. No disk is written."),
-            new Conversion("To sector image (XDF, IMG...)", "img", "From DIM, D88, FDD, FDI, IMD, TD0, STX, 2MG, HFE, APD or another sector image to XDF, HDM, IMG, ST, MGT, DSK, PO or Archimedes ADF. A copy protection is lost."),
+            new Conversion("RAW dump", "raw", "An IMG, DIM, D88, FDD, FDI, IMD, TD0, STX, MSA, HFE or APD image becomes a folder of RAW files, for the chosen drive type. No disk is written."),
+            new Conversion("To sector image (XDF, IMG...)", "img", "From DIM, D88, FDD, FDI, IMD, TD0, STX, MSA, 2MG, HFE, APD or another sector image to XDF, HDM, IMG, ST, MGT, DSK, PO or Archimedes ADF. A copy protection is lost."),
+            new Conversion("To MSA (Atari ST)", "msa", "For Atari ST emulators, from an ST image, an STX or an HFE of a normal disk: the same sectors in a smaller file. A copy protection is lost."),
             new Conversion("To DIM (X68000)", "dim", "For X68000 emulators, from 1.2M and 1.44M disks. Holds only the sectors, like XDF: a copy protection is lost."),
             new Conversion("To HFE", "hfe", "For floppy emulators, from a sector image, DIM, D88, FDD, FDI, IMD, TD0 or APD."),
             new Conversion("To HFE v3 (weak bits)", "hfe3", "For Gotek and HxC emulators that read HFE version 3, from an STX. Keeps the weak bits and the changes of speed."),
@@ -634,9 +641,10 @@ namespace KryoFluxGui
             };
             fileList.ContextMenuStrip = menu;
             fileList.AllowDrop = true;
-            fileList.DragOver += delegate(object s, DragEventArgs e) { e.Effect = !busy && CanEdit && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+            fileList.DragOver += delegate(object s, DragEventArgs e) { e.Effect = !TakesFiles ? CanOpen(e) : !busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
             fileList.DragDrop += delegate(object s, DragEventArgs e)
             {
+                if (!TakesFiles) { OpenDropped(e); return; }
                 Point at = fileList.PointToClient(new Point(e.X, e.Y));
                 ListViewItem over = fileList.GetItemAt(at.X, at.Y);
                 string[] dropped = e.Data.GetData(DataFormats.FileDrop) as string[], into = new string[] { over == null ? "" : over.Tag as string ?? "" };
@@ -647,6 +655,28 @@ namespace KryoFluxGui
             p.Controls.Add(filesInfo); p.Controls.Add(fileList); fileList.BringToFront();
             p.SizeChanged += delegate { filesInfo.MaximumSize = new Size(Math.Max(100, p.DisplayRectangle.Width), 0); };
             return p;
+        }
+
+        /// <summary>Files dragged on the list go in the image only when it can be changed: otherwise they are opened.</summary>
+        bool TakesFiles { get { return CanEdit && filesDisk != null && filesDisk.Bytes != null && filesDisk.Bytes.Length == new FileInfo(sourceFile).Length; } }
+
+        /// <summary>The image, dump or archive dragged on the window, null when there is none or too many. The files of a RAW dump can come all together.</summary>
+        static string Dropped(DragEventArgs e)
+        {
+            string[] paths = e.Data.GetDataPresent(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
+            if (paths == null || paths.Length == 0) return null;
+            foreach (string p in paths)
+                if (paths.Length > 1 && (!p.EndsWith(".raw", StringComparison.OrdinalIgnoreCase) || Path.GetDirectoryName(p) != Path.GetDirectoryName(paths[0]))) return null;
+            return paths[0];
+        }
+
+        DragDropEffects CanOpen(DragEventArgs e) { return !busy && Dropped(e) != null ? DragDropEffects.Copy : DragDropEffects.None; }
+
+        void OpenDropped(DragEventArgs e)
+        {
+            string path = Dropped(e);
+            // The program the file comes from waits until this event ends.
+            if (path != null) BeginInvoke((MethodInvoker)delegate { if (!busy) { Activate(); Guard(delegate { OpenSource(path); }); } });
         }
 
         internal Func<string, string> AskFolder = delegate(string start) { return FolderPicker.Ask(Form.ActiveForm, "Folder for the extracted files", start); };
@@ -2208,7 +2238,7 @@ namespace KryoFluxGui
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin;*.scp|*.*|*.*";
+                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.msa;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin;*.scp|*.*|*.*";
                 // Often the disk just read is the one to open.
                 string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) || sourceFile == workFile ? OutputFolder(sourceFile) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
                 if (Directory.Exists(near)) d.InitialDirectory = near;
@@ -2530,6 +2560,23 @@ namespace KryoFluxGui
             ShowFlux(map.Selected);
         }
 
+        /// <summary>Saves the two circles as a picture.</summary>
+        void SaveDiskMap()
+        {
+            Guard(delegate
+            {
+                if (map.Count(TrackState.None) == TrackMap.Keys) throw new ArgumentException("The disk map is empty: read a disk, or open a dump or an image that describes the tracks.");
+                bool image = dumpFolder == "" && FromImage;
+                string path = image ? sourceFile : dumpFolder;
+                bool named = path != "" && (!IsTemporary(path) || FromArchive(path) || path == workFile); // not a disk just listed or checked
+                string name = !named ? "Disk" : image ? BaseName(path) : DumpName(path);
+                string output = AskSave("PNG picture|*.png", Path.Combine(named ? OutputFolder(path) : readFolder.Text, name + " map.png"));
+                if (output == null) return;
+                using (Bitmap b = DiskView.Picture(map, name)) b.Save(output, System.Drawing.Imaging.ImageFormat.Png);
+                Log("Disk map saved: " + output); SetStatus("Disk map saved: " + Path.GetFileName(output));
+            });
+        }
+
         void EnlargeDisk()
         {
             if (diskWindow != null) { diskWindow.Activate(); return; }
@@ -2762,7 +2809,7 @@ namespace KryoFluxGui
                 case ".ipf": type = 1; break;
                 case ".adf": type = source != null && (Geometry.Archimedes(source, new FileInfo(source).Length) != null || ImageConvert.IsBbcAdfs(source)) ? 4 : 2; break;
                 case ".g64": type = 3; break;
-                case ".raw": case ".img": case ".ima": case ".st": case ".mgt": case ".sad": case ".ads": case ".adm": case ".adl": case ".ssd": case ".dsd": case ".hdm": case ".xdf": case ".dim": case ".dsk": case ".hfe": case ".apd": case ".akai": case ".dc42": case ".image": case ".2hd": case ".d88": case ".d77": case ".d68": case ".88d": case ".fdd": case ".fdi": case ".trd": case ".scl": case ".udi": case ".stx": case ".imd": case ".td0": case ".2mg": case ".2img": case ".po": type = 4; break;
+                case ".raw": case ".img": case ".ima": case ".st": case ".msa": case ".mgt": case ".sad": case ".ads": case ".adm": case ".adl": case ".ssd": case ".dsd": case ".hdm": case ".xdf": case ".dim": case ".dsk": case ".hfe": case ".apd": case ".akai": case ".dc42": case ".image": case ".2hd": case ".d88": case ".d77": case ".d68": case ".88d": case ".fdd": case ".fdi": case ".trd": case ".scl": case ".udi": case ".stx": case ".imd": case ".td0": case ".2mg": case ".2img": case ".po": type = 4; break;
                 default: throw new NotSupportedException("Unsupported source: " + ext);
             }
             int drive = writeDrive.SelectedIndex;
@@ -2965,6 +3012,7 @@ namespace KryoFluxGui
             List<string> all = new List<string>(); all.Add(folder);
             all.AddRange(Directory.GetDirectories(folder, "reread-*")); all.AddRange(Directory.GetDirectories(folder, "replaced-*"));
             if (target.StartsWith("mac")) return DiskConvert.StreamsToMac(all, target == "mac800" ? 2 : 1, output);
+            if (target == "msa") return DiskConvert.StreamsToMsa(all, output);
             if (target == "2mg") return DiskConvert.StreamsTo2mg(all, output);
             if (target == "imd") return DiskConvert.StreamsToImd(all, output);
             if (target == "d88") return DiskConvert.StreamsToD88(all, output);
@@ -3008,7 +3056,7 @@ namespace KryoFluxGui
                     + (x68 ? "" : "|X68000 XDF|*.xdf") + (arc ? "" : "|Acorn Archimedes ADF|*.adf");
                 suggested = x68 ? "xdf" : arc ? "adf" : "img";
                 if (presetBox.Text == AppleII.Preset) { filter = "Apple II PO|*.po|IMG|*.img"; suggested = "po"; }
-                if (Stx.Is(source)) { filter = "Atari ST|*.st|IMG|*.img"; suggested = "st"; }
+                if (Stx.Is(source) || Msa.Is(source)) { filter = "Atari ST|*.st|IMG|*.img"; suggested = "st"; }
             }
             if (target == "adfs")
             {

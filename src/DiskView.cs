@@ -22,6 +22,7 @@ namespace KryoFluxGui
         Bitmap cache;
         int rings = 80;
         string under = "";
+        bool plain; // without the marks of the selected tracks
 
         public DiskView(TrackMap source)
         {
@@ -109,8 +110,43 @@ namespace KryoFluxGui
                         using (Pen p = new Pen(TrackMap.ColorOf(s.State), line)) g.DrawArc(p, box, (float)(s.From * 360 - 90), (float)Math.Max(0.5, (s.To - s.From) * 360));
                 }
                 using (Pen p = new Pen(Color.FromArgb(120, 120, 120))) g.DrawLine(p, c.X, c.Y - Radius - 3, c.X, c.Y - Radius + 3); // index
+                if (plain) continue;
                 foreach (int key in map.Marked) if (key % 2 == side && key / 2 < rings) Ring(g, c, key / 2, Color.FromArgb(21, 101, 192));
                 if (map.Selected >= 0 && map.Selected % 2 == side && map.Selected / 2 < rings) Ring(g, c, map.Selected / 2, Color.Black);
+            }
+        }
+
+        /// <summary>The disk as a picture to save, with its name and what the colours mean.</summary>
+        public static Bitmap Picture(TrackMap map, string name)
+        {
+            const int width = 2000, height = 1080;
+            using (Font font = new Font("Segoe UI", 20, GraphicsUnit.Pixel))
+            using (DiskView v = new DiskView(map))
+            {
+                v.Font = font; v.Size = new Size(width, height); v.plain = true;
+                Bitmap b = new Bitmap(width, height);
+                using (Graphics g = Graphics.FromImage(b))
+                {
+                    g.Clear(Color.White);
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                    v.DrawDisk(g);
+                    float y = height - font.Height - 8, x = width - 12;
+                    TrackState[] states = { TrackState.Unformatted, TrackState.Captured, TrackState.Bad, TrackState.Unstable, TrackState.Good };
+                    foreach (TrackState s in states)
+                    {
+                        string t = TrackMap.NameOf(s);
+                        x -= g.MeasureString(t, font).Width;
+                        g.DrawString(t, font, Brushes.Black, x, y);
+                        using (Brush c = new SolidBrush(TrackMap.ColorOf(s))) g.FillRectangle(c, x - 20, y + 6, 16, 16);
+                        x -= 40;
+                    }
+                    using (StringFormat f = new StringFormat(StringFormatFlags.NoWrap))
+                    {
+                        f.Trimming = StringTrimming.EllipsisCharacter;
+                        g.DrawString(name, font, Brushes.Black, new RectangleF(12, y, x - 24, font.Height + 4), f);
+                    }
+                }
+                return b;
             }
         }
 

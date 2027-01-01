@@ -28,7 +28,7 @@ namespace KryoFluxGui
         public static string[] OpenTypes { get { List<string> l = new List<string>(Images); l.Add(".scp"); l.Add(".sit"); l.Add(".hqx"); return l.ToArray(); } }
 
         /// <summary>Files that the Write page can use.</summary>
-        static readonly string[] Images = { ".ipf", ".adf", ".g64", ".img", ".ima", ".st", ".mgt", ".sad", ".ssd", ".dsd", ".adl", ".adm", ".ads", ".hdm", ".xdf", ".dim", ".2hd", ".dsk", ".hfe", ".apd", ".akai", ".dc42", ".image", ".d88", ".d77", ".d68", ".88d", ".fdd", ".imd", ".td0", ".fdi", ".trd", ".scl", ".udi", ".stx", ".2mg", ".2img", ".po", ".raw" };
+        static readonly string[] Images = { ".ipf", ".adf", ".g64", ".img", ".ima", ".st", ".msa", ".mgt", ".sad", ".ssd", ".dsd", ".adl", ".adm", ".ads", ".hdm", ".xdf", ".dim", ".2hd", ".dsk", ".hfe", ".apd", ".akai", ".dc42", ".image", ".d88", ".d77", ".d68", ".88d", ".fdd", ".imd", ".td0", ".fdi", ".trd", ".scl", ".udi", ".stx", ".2mg", ".2img", ".po", ".raw" };
 
         static bool Has(string[] list, string name) { return Array.IndexOf(list, Ext(name)) >= 0; }
 

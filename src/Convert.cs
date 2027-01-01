@@ -72,6 +72,27 @@ namespace KryoFluxGui
             return akai > 0 ? AkaiVolume.GeometryOf(akai) : ensoniq > 0 ? EnsoniqVolume.GeometryOf(ensoniq) : null;
         }
 
+        /// <summary>A disk of double or high density with sectors of 512 bytes.</summary>
+        internal static Geometry Sectors512(int cylinders, int heads, int sectors)
+        {
+            bool hd = sectors > 11;
+            Geometry g = new Geometry();
+            g.Cylinders = cylinders; g.Heads = heads; g.Sectors = sectors; g.TrackBytes = hd ? 12500 : 6250; g.CellUs = hd ? 1 : 2;
+            // The eleventh sector of some Atari disks does not fit without slightly shorter cells.
+            if (sectors == 11) { g.TrackBytes = 6375; g.CellUs = 1.96; }
+            return g;
+        }
+
+        /// <summary>Atari ST disks with more cylinders or sectors than usual: the boot sector tells. Null when it does not describe the whole image.</summary>
+        internal static Geometry FromBoot(byte[] b)
+        {
+            if (b.Length < 1024 || b.Length % 512 != 0 || BitConverter.ToUInt16(b, 11) != 512 || BitConverter.ToUInt16(b, 19) != b.Length / 512) return null;
+            int sectors = BitConverter.ToUInt16(b, 24), heads = BitConverter.ToUInt16(b, 26);
+            if (sectors < 9 || sectors > 11 || heads < 1 || heads > 2 || b.Length / 512 % (sectors * heads) != 0) return null;
+            int cylinders = b.Length / 512 / (sectors * heads);
+            return cylinders < 70 || cylinders > 84 ? null : Sectors512(cylinders, heads, sectors);
+        }
+
         /// <summary>Raw sector images accepted for conversion, recognised by size. Null when unknown.</summary>
         public static Geometry FromSize(long size)
         {
@@ -202,14 +223,22 @@ namespace KryoFluxGui
             byte[] apple = AppleII.Sectors(path, b, out note);
             if (apple != null) return Mac.Load(apple, AppleII.Order);
             if (Mac.IsImage(b)) return Mac.Load(b);
-            b = ImageConvert.ReadSectors(path, out note);
-            Geometry g = Geometry.Archimedes(path, b.Length) ?? Geometry.FromSize(b.Length);
-            // 360K and 320K images are also those of 80-track disks with one side: the boot sector or the FAT tells.
-            if (g != null && g.Cylinders == 40 && g.Heads == 2 && (BitConverter.ToUInt16(b, 11) == 512 && BitConverter.ToUInt16(b, 26) == 1 && BitConverter.ToUInt16(b, 24) == g.Sectors
-                && BitConverter.ToUInt16(b, 19) == b.Length / 512 || b[512] == (g.Sectors == 9 ? 0xF8 : 0xFA) && b[513] == 0xFF && b[514] == 0xFF)) { g.Cylinders = 80; g.Heads = 1; }
+            Geometry g = PlainGeometry(path, out b, out note);
             if (b.Length == Geometry.Pc98LongBytes) throw new InvalidDataException(LongImage);
             if (g == null) throw new InvalidDataException(string.Format("Unsupported image size: {0} bytes", b.Length));
             return LoadPlain(b, g);
+        }
+
+        /// <summary>The sectors of an image and their geometry, null when it is unknown.</summary>
+        internal static Geometry PlainGeometry(string path, out byte[] b, out string note)
+        {
+            b = ImageConvert.ReadSectors(path, out note);
+            if (Msa.Is(path)) return Msa.GeometryOf(File.ReadAllBytes(path));
+            Geometry g = Geometry.Archimedes(path, b.Length) ?? Geometry.FromSize(b.Length) ?? Geometry.FromBoot(b);
+            // 360K and 320K images are also those of 80-track disks with one side: the boot sector or the FAT tells.
+            if (g != null && g.Cylinders == 40 && g.Heads == 2 && (BitConverter.ToUInt16(b, 11) == 512 && BitConverter.ToUInt16(b, 26) == 1 && BitConverter.ToUInt16(b, 24) == g.Sectors
+                && BitConverter.ToUInt16(b, 19) == b.Length / 512 || b[512] == (g.Sectors == 9 ? 0xF8 : 0xFA) && b[513] == 0xFF && b[514] == 0xFF)) { g.Cylinders = 80; g.Heads = 1; }
+            return g;
         }
 
         static CellDisk LoadPlain(byte[] b, Geometry g)
@@ -411,6 +440,15 @@ namespace KryoFluxGui
             return msg;
         }
 
+        /// <summary>The same for an MSA image of an Atari ST disk.</summary>
+        public static string StreamsToMsa(IList<string> folders, string output)
+        {
+            string msg; int missing; Geometry g = new Geometry();
+            byte[] img = BuildImg(Analyse(folders), out msg, out missing, 0, g);
+            File.WriteAllBytes(output, Msa.Build(img, g));
+            return msg;
+        }
+
         /// <summary>The same for a D88 image, which keeps the headers and the state of the sectors.</summary>
         public static string StreamsToD88(IList<string> folders, string output)
         {
@@ -457,7 +495,7 @@ namespace KryoFluxGui
         }
 
         /// <summary>wantedSides: only for BBC DFS disks, 0 to look for a catalogue on the second side.</summary>
-        internal static byte[] BuildImg(IEnumerable<Dictionary<int, TrackAnalysis>> source, out string msg, out int missing, int wantedSides = 0)
+        internal static byte[] BuildImg(IEnumerable<Dictionary<int, TrackAnalysis>> source, out string msg, out int missing, int wantedSides = 0, Geometry made = null)
         {
             List<Dictionary<int, TrackAnalysis>> readings = new List<Dictionary<int, TrackAnalysis>>(source);
             // A few single density tracks on a double density disk are a protection, and have no place in the image.
@@ -578,6 +616,7 @@ namespace KryoFluxGui
                         if (s == null || !s.DataOk) { missing++; if (bad.Count < 40) bad.Add(string.Format("{0}.{1}/{2}", c, h, r)); }
                     }
             msg = string.Format("Image created: {0} cylinders, {1} side(s), {2} sectors.", cyl, heads, spt);
+            if (made != null) { made.Cylinders = cyl; made.Heads = heads; made.Sectors = spt; made.SectorBytes = size; made.FirstSector = first; }
             if (missing > 0) msg += Environment.NewLine + string.Format("Damaged or missing sectors: {0} ({1})", missing, string.Join(", ", bad.ToArray()));
             if (extra > 0) msg += Environment.NewLine + string.Format(n == 1 ? "Warning: {0} sectors with data beyond the size of the image or on the other side were left out." : "Warning: {0} sectors with data after cylinder 76 were left out.", extra);
             if (odd > 0) msg += Environment.NewLine + string.Format("Warning: {0} non-standard sectors (probably a copy protection) cannot be stored in an IMG.", odd);

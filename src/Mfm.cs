@@ -460,15 +460,22 @@ namespace KryoFluxGui
         {
             // Dense tracks get short gaps, so that room is left at the end for a drive that runs slightly fast.
             int gap3 = Math.Min(size == 256 ? 54 : size == 1024 ? 116 : sectors == 21 ? 12 : sectors == 10 ? 30 : sectors > 9 ? 108 : 80, (trackBytes - 146 - sectors * (size + 62)) / sectors);
-            if (gap3 < 8) throw new ArgumentException("Too many sectors for this density");
+            // Eleven sectors leave room only for the shortest gaps, without the mark of the index.
+            bool tight = size == 512 && sectors == 11;
+            if (tight) gap3 = 4;
+            else if (gap3 < 8) throw new ArgumentException("Too many sectors for this density");
             List<byte> o = new List<byte>(trackBytes);
             List<int> a1 = new List<int>(), c2 = new List<int>();
-            Fill(o, 0x4E, 80); Fill(o, 0, 12);
-            for (int k = 0; k < 3; k++) { c2.Add(o.Count); o.Add(0xC2); }
-            o.Add(0xFC); Fill(o, 0x4E, 50);
+            if (tight) Fill(o, 0x4E, 40);
+            else
+            {
+                Fill(o, 0x4E, 80); Fill(o, 0, 12);
+                for (int k = 0; k < 3; k++) { c2.Add(o.Count); o.Add(0xC2); }
+                o.Add(0xFC); Fill(o, 0x4E, 50);
+            }
             for (int r = first; r < first + sectors; r++)
             {
-                Fill(o, 0, 12);
+                Fill(o, 0, tight ? 8 : 12);
                 Block(o, a1, new byte[] { 0xFE, (byte)cyl, (byte)head, (byte)r, (byte)(size == 1024 ? 3 : size == 256 ? 1 : 2) });
                 Fill(o, 0x4E, 22); Fill(o, 0, 12);
                 byte[] d = new byte[size + 1];

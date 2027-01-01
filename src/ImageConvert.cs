@@ -110,6 +110,12 @@ namespace KryoFluxGui
         {
             int last = 0;
             if (D88.Is(path)) foreach (int key in D88.Load(path).Tracks.Keys) last = Math.Max(last, key / 2);
+            else if (!HasCells(path) && (Ext(path) == ".st" || Msa.Is(path)))
+            {
+                byte[] b; string note;
+                Geometry g = DiskConvert.PlainGeometry(path, out b, out note);
+                if (g != null) last = g.Cylinders - 1;
+            }
             return last;
         }
 
@@ -186,6 +192,7 @@ namespace KryoFluxGui
             byte[] b = File.ReadAllBytes(path);
             if (IsSad(b)) return ReadSad(b, out note);
             if (Ext(path) == ".fdi") return ReadFdi(b);
+            if (Ext(path) == ".msa" || Msa.Is(b)) return Msa.Read(b, out note);
             if (AppleII.Is2mg(b)) return AppleII.Read2mg(b, out note);
             if (TrDosVolume.IsScl(b)) return TrDosVolume.FromScl(b, out note);
             return Ext(path) == ".dim" ? Dim.Read(b, out note) : Mac.IsDiskCopy(b) ? Mac.ReadDiskCopy(b, out note) : b;
@@ -286,6 +293,17 @@ namespace KryoFluxGui
                 if (stx.Failed.Count > 0) note += " Sectors that cannot be created again as they were: " + Short(stx.Failed) + ".";
             }
             if (Udi.Is(path)) note = " - UDI image.";
+            bool msa = !HasCells(path) && Msa.Is(path);
+            if (msa)
+            {
+                Geometry g = Msa.GeometryOf(File.ReadAllBytes(path));
+                string own;
+                ReadSectors(path, out own);
+                // These images are only of Atari disks.
+                r.Preset = g.Sectors > 11 ? "Atari ST 1.44M" : g.Heads == 1 ? "Atari ST single sided" : "Atari ST"; r.Note = "";
+                r.Text = string.Format("Atari ST ({0} sectors of 512 bytes, {1})", g.Sectors, g.Heads == 1 ? "one side" : "two sides");
+                note = string.Format(" - MSA image, {0} cylinders.", g.Cylinders) + own;
+            }
             if (d88 != null)
             {
                 if (d88.Tracks.Count == 0) return d88.Kind + " image of an unformatted disk: there is nothing to write or to convert.";
@@ -336,7 +354,8 @@ namespace KryoFluxGui
             if (!HasCells(path))
             {
                 if (!acorn) l.Add("img");
-                if (big && ext != ".dim") l.Add("dim");
+                if (big && !msa && ext != ".dim") l.Add("dim");
+                if (!msa && IsAtari(r)) l.Add("msa");
                 l.Add("hfe");
                 if (acorn) l.Add("apd");
             }
@@ -344,7 +363,7 @@ namespace KryoFluxGui
             {
                 bool sectors = acorn || big;
                 foreach (string p in new string[] { "PC", "MSX", "Atari", "SAM", "Akai", "Ensoniq" }) sectors |= r.Preset.StartsWith(p);
-                if (sectors && !r.Preset.StartsWith("PC-88") && (stx == null || stx.OwnTracks == 0)) l.Add("img");
+                if (sectors && !r.Preset.StartsWith("PC-88") && (stx == null || stx.OwnTracks == 0)) { l.Add("img"); if (IsAtari(r)) l.Add("msa"); }
                 if (big) l.Add("dim");
                 if (r.Preset.StartsWith("Amiga")) l.Add("adf");
                 if (r.Preset == TrDosVolume.Preset && r.Text.StartsWith("Spectrum TR-DOS (")) l.Add("trd");
@@ -359,6 +378,9 @@ namespace KryoFluxGui
             targets = l.ToArray();
             return r.Text + (r.Note == "" ? "" : " - " + r.Note.Trim()) + note;
         }
+
+        /// <summary>A disk that an Atari ST reads. Those of PCs have the same sectors, and many games have no format data to tell them apart.</summary>
+        static bool IsAtari(FormatDetector r) { return r.Preset.StartsWith("Atari ST") || r.Preset == "PC 3.5\" 720K"; }
 
         static bool FromZero(D88 d)
         {
@@ -437,7 +459,7 @@ namespace KryoFluxGui
             return l;
         }
 
-        /// <summary>target: img (any plain sector image), dim, hfe, hfe3, apd, adf (Amiga) adfs or dfs (BBC), trd (Spectrum), d88, imd, 2mg (Apple II). Returns what to tell the user.</summary>
+        /// <summary>target: img (any plain sector image), dim, msa (Atari ST), hfe, hfe3, apd, adf (Amiga) adfs or dfs (BBC), trd (Spectrum), d88, imd, 2mg (Apple II). Returns what to tell the user.</summary>
         public static string Run(string source, string target, string output)
         {
             if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase))
@@ -479,6 +501,8 @@ namespace KryoFluxGui
             {
                 CellDisk d = Load(source);
                 bool fm = SingleDensity(d);
+                // The shorter cells of 11 sectors are only for a real drive.
+                foreach (CellTrack t in d.Tracks) if (t != null && t.CellUs == 1.96) t.CellUs = 2;
                 if (Udi.Is(source)) Udi.OneRate(d);
                 if (Stx.Is(source))
                 {
@@ -497,6 +521,7 @@ namespace KryoFluxGui
 
             byte[] image;
             int missing;
+            Geometry made = new Geometry();
             if (target == "d88")
             {
                 if (D88.Is(source) && D88.Load(source).Kind == "D88") throw new ArgumentException("The source is already in this format.");
@@ -522,19 +547,19 @@ namespace KryoFluxGui
                 image = DiskConvert.BuildAdf(Analyse(source), out msg, out missing);
             }
             else if ((target == "adfs" || target == "dfs") && !HasCells(source)) throw new ArgumentException("Only an HFE image can become a BBC one.");
-            else if (HasCells(source)) image = DiskConvert.BuildImg(Analyse(source), out msg, out missing, DiskConvert.SidesFor(output));
+            else if (HasCells(source)) image = DiskConvert.BuildImg(Analyse(source), out msg, out missing, DiskConvert.SidesFor(output), made);
             else
             {
-                image = ReadSectors(source, out note);
+                Geometry g = DiskConvert.PlainGeometry(source, out image, out note);
                 if (image.Length == Geometry.Pc98LongBytes) throw new InvalidDataException(DiskConvert.LongImage);
-                Geometry g = Geometry.Archimedes(source, image.Length) ?? Geometry.FromSize(image.Length);
                 if (g == null) throw new InvalidDataException(string.Format("Unsupported image size: {0} bytes", image.Length));
                 // The extension is all that tells an 800K Archimedes image from the others.
                 if (target == "img" && archimedes != (Geometry.Archimedes(output, image.Length) != null))
                     throw new ArgumentException("Only Archimedes images use the .adf extension.");
                 msg = string.Format("Image created: {0} cylinders, {1} side(s), {2} sectors.", g.Cylinders, g.Heads, g.Sectors);
+                made = g;
             }
-            File.WriteAllBytes(output, target == "dim" ? Dim.Build(image) : image);
+            File.WriteAllBytes(output, target == "dim" ? Dim.Build(image) : target == "msa" ? Msa.Build(image, made) : image);
             return msg + note;
         }
 
