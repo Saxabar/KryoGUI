@@ -240,6 +240,7 @@ namespace KryoFluxGui
                 TrackAnalysis a = new TrackAnalysis();
                 a.CellUs = 2;
                 foreach (Item s in t.Value.Items) { s.Sector.Start = s.Position; s.Sector.End = s.Position + s.Size * 8; a.Sectors.Add(s.Sector); }
+                Mfm.MarkHeaderOnly(a, 8);
                 r[t.Key] = a;
             }
             return r;

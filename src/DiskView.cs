@@ -68,7 +68,7 @@ namespace KryoFluxGui
                 while (r < t.Length - 2 && s.Start > t[r + 1]) r++;
                 double turn = t[r + 1] - t[r], from = (s.Start - t[r]) / turn;
                 if (turn <= 0 || from < 0 || from >= 1) continue;
-                TrackState state = s.DataOk ? TrackState.Good : TrackState.Bad;
+                TrackState state = s.DataOk || s.HeaderOnly ? TrackState.Good : TrackState.Bad;
                 int k;
                 if (places.TryGetValue(s.Key, out k))
                 {

@@ -10,7 +10,7 @@ namespace KryoFluxGui
 {
     /// <summary>
     /// Looks in a dump for what a normal disk of its format does not have, and tells whether a sector image is enough.
-    /// It finds the signs of a protection, and the name only of Copylock on the Amiga; damaged sectors can look like weak bits.
+    /// It finds the signs of a protection, and the name only of Copylock on the Amiga and on the Atari ST; damaged sectors can look like weak bits.
     /// </summary>
     public sealed class ProtectionReport
     {
@@ -24,6 +24,8 @@ namespace KryoFluxGui
             public double Turn;         // ms
             public Copylock.State Lock;
             public bool IndexInGap;     // of the Copylock track
+            public int AtariLock = -1;  // number of the sector with the Copylock of the Atari ST
+            public double AtariSlower;  // its time compared with the other sectors, 1 when it is the same
         }
 
         public readonly List<string> Lines = new List<string>();
@@ -68,8 +70,24 @@ namespace KryoFluxGui
                     t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
                 }
             }
-            else Measure(s, t);
+            else { Measure(s, t); FindAtariLock(t); }
             return t;
+        }
+
+        /// <summary>
+        /// The Copylock of the Atari ST is a sector of 512 bytes that begins with this text, written about 5% slower than the others.
+        /// Later versions may not have the text.
+        /// </summary>
+        static void FindAtariLock(Track t)
+        {
+            const string Mark = "Rob Northen Comp";
+            foreach (Sector s in t.A.Best().Values)
+                if (s.N == 2 && s.Data != null && Encoding.ASCII.GetString(s.Data, 0, Mark.Length) == Mark) t.AtariLock = s.R;
+            if (t.AtariLock < 0) return;
+            List<double> own = new List<double>(), others = new List<double>();
+            foreach (Sector s in t.A.Sectors) if (s.HeaderOk && s.N == 2 && s.Data != null) (s.R == t.AtariLock ? own : others).Add(s.End - s.Start);
+            own.Sort(); others.Sort();
+            if (own.Count > 0 && others.Count > 0) t.AtariSlower = 1 + (own[own.Count / 2] - others[others.Count / 2]) / (512 * 16 * t.A.CellUs * FluxStream.TicksPerUs);
         }
 
         /// <summary>Counts the cells of a revolution and looks for a part written at another speed in two revolutions.</summary>
@@ -133,7 +151,7 @@ namespace KryoFluxGui
         static List<int> Numbers(TrackAnalysis a, int size)
         {
             List<int> l = new List<int>();
-            foreach (Sector s in a.Best().Values) if (s.N == size && !l.Contains(s.R)) l.Add(s.R);
+            foreach (Sector s in a.Best().Values) if (s.N == size && !s.HeaderOnly && !l.Contains(s.R)) l.Add(s.R);
             l.Sort();
             return l;
         }
@@ -183,7 +201,8 @@ namespace KryoFluxGui
             {
                 if (t.Key / 2 % step != 0 || KindOf(t.Value) != kind) continue;
                 List<int> codes = new List<int>();
-                foreach (Sector s in t.Value.Best().Values) codes.Add(s.N);
+                foreach (Sector s in t.Value.Best().Values) if (!s.HeaderOnly) codes.Add(s.N);
+                if (codes.Count == 0) continue;
                 int code = Common(codes);
                 sets.Add(code + ":" + Join(Numbers(t.Value, code))); speeds.Add(t.Value.CellUs);
                 foreach (Sector s in t.Value.Best().Values) swaps[t.Key % 2].Add(s.H);
@@ -220,10 +239,11 @@ namespace KryoFluxGui
                 if (c / step >= end && a.GoodCount > 0) Add(t.Key, "track with data after the usual end of the disk", false);
                 if (ibm) Ibm(t.Key, a, normal, size, speed, heads[t.Key % 2], step);
                 else if (a.MissingCount > 0) Add(t.Key, a.MissingCount + " sectors not found: own format, or damaged", a.GoodCount > 0);
-                Content(t.Key, a);
+                if (t.Value.AtariLock >= 0) Add(t.Key, AtariLockText(t.Value), false);
+                Content(t.Key, a, t.Value.AtariLock);
                 if (kind != "Macintosh" && a.CellUs == speed && length > 0 && t.Value.Cells > length * 1.025)
                     Add(t.Key, "long track: more data than a normal drive writes", false);
-                if (kind != "Macintosh" && t.Value.Speed != "") Add(t.Key, t.Value.Speed, false);
+                if (kind != "Macintosh" && t.Value.Speed != "" && !(t.Value.AtariLock >= 0 && t.Value.AtariSlower > SlowLock)) Add(t.Key, t.Value.Speed, false);
             }
             Signs = signs.Count;
             foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
@@ -266,6 +286,15 @@ namespace KryoFluxGui
                 : "but without the sectors of different speed that it measures: probably a copy, which may not work");
         }
 
+        const double SlowLock = 1.03;
+
+        static string AtariLockText(Track t)
+        {
+            return "Copylock protection (Rob Northen) in sector " + t.AtariLock + ", " + (t.AtariSlower == 0 ? "with no other sector to compare its speed with"
+                : t.AtariSlower > SlowLock ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "written {0:0.0}% slower than the others, as it must be", (t.AtariSlower - 1) * 100)
+                : "but at the same speed as the others: probably a copy, which may not work");
+        }
+
         const string Single = "single density (FM)";
         static string KindOf(TrackAnalysis a) { return a.Amiga ? "Amiga" : a.Mac ? "Macintosh" : a.Fm ? Single : "PC"; }
 
@@ -285,6 +314,7 @@ namespace KryoFluxGui
             bool head = false;
             foreach (Sector s in a.Best().Values)
             {
+                if (s.HeaderOnly) continue;
                 missing.Remove(s.R);
                 if (s.N != size)
                 {
@@ -311,9 +341,9 @@ namespace KryoFluxGui
         }
 
         /// <summary>Sectors that never have a good checksum, and those with a double.</summary>
-        void Content(int key, TrackAnalysis a)
+        void Content(int key, TrackAnalysis a, int atariLock)
         {
-            List<int> same = new List<int>(), changing = new List<int>(), empty = new List<int>(), unknown = new List<int>(), twice = new List<int>(), inside = new List<int>();
+            List<int> same = new List<int>(), changing = new List<int>(), empty = new List<int>(), unknown = new List<int>(), twice = new List<int>(), inside = new List<int>(), only = new List<int>();
             Sector before = null;
             foreach (Sector s in a.Sectors)
             {
@@ -337,18 +367,20 @@ namespace KryoFluxGui
                 int doubled = 0, single = 0;
                 foreach (KeyValuePair<int, int> n in count) if (n.Value > 1) doubled++; else if (n.Key > 0) single++;
                 if (doubled > 1 && doubled >= single) twice.Add(best.R);
-                if (best.DataOk) continue;
+                if (best.DataOk || best.R == atariLock && best.N == 2) continue;
+                if (best.HeaderOnly) { only.Add(best.R); continue; }
                 if (copies.Count == 0) { if (a.Sectors.Count > a.Best().Count) empty.Add(best.R); continue; }
                 bool equal = true;
                 foreach (byte[] c in copies) for (int i = 0; i < c.Length && equal; i++) equal = c[i] == copies[0][i];
                 (copies.Count < 2 ? unknown : equal ? same : changing).Add(best.R);
             }
-            foreach (List<int> l in new List<int>[] { same, changing, empty, unknown, twice, inside }) l.Sort();
+            foreach (List<int> l in new List<int>[] { same, changing, empty, unknown, twice, inside, only }) l.Sort();
             if (inside.Count > 0) Add(key, Sectors(inside) + " beginning inside another sector", false);
             if (same.Count > 0) Add(key, Sectors(same) + " with a wrong checksum but always the same data: made on purpose, or badly written", false);
             if (changing.Count > 0) Add(key, Sectors(changing) + " with data that changes at every revolution: weak bits, or damaged", true);
             if (unknown.Count > 0) Add(key, Sectors(unknown) + " with a wrong checksum", true);
             if (empty.Count > 0) Add(key, Sectors(empty) + " with a header but no data", false);
+            if (only.Count > 0) Add(key, Sectors(only) + " made of a header only, without room for data: made on purpose", false);
             if (twice.Count > 0) Add(key, Sectors(twice) + " present twice", false);
         }
 

@@ -107,7 +107,7 @@ namespace KryoFluxGui
                 if (a.Sectors.Count == 0 && !hasFm && FormatDetector.IsUnformatted(s)) { noise++; continue; }
                 int best = Mfm.BestRevolution(s, a, fm);
                 if (best == 0) { incomplete.Add(string.Format("{0}.{1}", f.Key / 2, f.Key % 2)); continue; }
-                lost += a.Best().Count - a.BadCount - Mfm.GoodIn(a, best);
+                lost += a.GoodCount - Mfm.GoodIn(a, best);
                 data[f.Key * 3 + (a.MfmCellUs < 1.33 ? 2 : 1)] = Mfm.Revolution(s, a.MfmCellUs, best, true);
                 if (hasFm) { data[f.Key * 3] = Mfm.Revolution(s, a.MfmCellUs * 2, best, true); single++; }
                 stored++;

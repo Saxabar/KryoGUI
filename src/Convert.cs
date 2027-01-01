@@ -359,7 +359,7 @@ namespace KryoFluxGui
                     byte[] cells = Mfm.BestRevolution(fl[key], an[key], out good);
                     if (cells == null) continue;
                     if (v3) { int w = HfeV3.MarkWeak(fl[key], an[key], cells); weak += w; lost -= w; }
-                    lost += an[key].Best().Count - good;
+                    lost += an[key].Best().Count - an[key].HeaderOnlyCount - good;
                     int r = an[key].MfmCellUs < 1.33 ? 500 : 250;
                     if (an[key].GoodCount > 0) { if (rate != 0 && rate != r) throw new InvalidDataException("Mixed densities cannot be stored in one HFE"); rate = r; }
                     d.Tracks[c, h] = new CellTrack();

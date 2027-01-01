@@ -15,6 +15,7 @@ namespace KryoFluxGui
         public bool Undecoded;          // Data is only zeros, because the bytes on the disk have no meaning
         public byte[] Tag;              // 12 more bytes of the Mac sectors
         public bool Restored;           // good only with the pulses that the drive has lost put back
+        public bool HeaderOnly;         // made without data on purpose: the next header comes before there is room for it
         public int Revolution;
         public double Start, End;       // in ticks from the start of the capture
 
@@ -81,7 +82,8 @@ namespace KryoFluxGui
         }
 
         public int GoodCount { get { int n = 0; foreach (Sector s in Best().Values) if (s.DataOk) n++; return n; } }
-        public int BadCount { get { int n = 0; foreach (Sector s in Best().Values) if (!s.DataOk) n++; return n + MissingCount; } }
+        public int BadCount { get { int n = 0; foreach (Sector s in Best().Values) if (!s.DataOk && !s.HeaderOnly) n++; return n + MissingCount; } }
+        public int HeaderOnlyCount { get { int n = 0; foreach (Sector s in Best().Values) if (s.HeaderOnly) n++; return n; } }
 
         /// <summary>Good sectors that failed in at least one revolution: readable, but worth re-reading.</summary>
         public int UnstableCount
@@ -241,7 +243,29 @@ namespace KryoFluxGui
                 }
             }
             if (a.Sectors.Count == 0) ReadAmiga(cells, time, s, a);
+            else MarkHeaderOnly(a, cellUs * 16 * FluxStream.TicksPerUs);
             return a;
+        }
+
+        /// <summary>
+        /// Some protections write headers one after the other, without data. They are not damage when the data would have no
+        /// room before the next header. byteLength is in the units of Start; the sectors must be in the order of the track.
+        /// </summary>
+        public static void MarkHeaderOnly(TrackAnalysis a, double byteLength)
+        {
+            const int Around = 30; // bytes of header, marks and checksums
+            HashSet<int> data = new HashSet<int>(), close = new HashSet<int>(), codes = new HashSet<int>();
+            foreach (Sector s in a.Sectors) if (s.Data != null) data.Add(s.Key);
+            for (int i = 0; i + 1 < a.Sectors.Count; i++)
+            {
+                Sector s = a.Sectors[i], next = a.Sectors[i + 1];
+                if (!s.HeaderOk || !next.HeaderOk || data.Contains(s.Key)) continue;
+                if ((next.Start - s.Start) / byteLength < (128 << (s.N & 7)) + Around) close.Add(s.Key);
+            }
+            if (close.Count < 2) return;
+            foreach (Sector s in a.Sectors) if (close.Contains(s.Key)) codes.Add(s.N);
+            // The last one of the row has room after it.
+            foreach (Sector s in a.Sectors) s.HeaderOnly = s.HeaderOk && !data.Contains(s.Key) && codes.Contains(s.N);
         }
 
         /// <summary>The cells from p as a number, first cell in the highest bit.</summary>
