@@ -211,7 +211,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
-  the RAW files must be kept. It does not name the protection, and damaged sectors can look like weak bits. C64 disks are
+  the RAW files must be kept. Of the protections it names only Copylock on Amiga disks (when the track has all its sync words, in their order and at their distance), and tells whether its sectors of different speed are still there. Other versions of it, and the one of the Atari ST, are not recognised. Damaged sectors can look like weak bits. C64 disks are
   not analysed. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
   made from the RAW files is cut in another place and may not work.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M

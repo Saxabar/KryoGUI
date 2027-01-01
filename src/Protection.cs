@@ -10,7 +10,7 @@ namespace KryoFluxGui
 {
     /// <summary>
     /// Looks in a dump for what a normal disk of its format does not have, and tells whether a sector image is enough.
-    /// It finds the signs of a protection, not its name; damaged sectors can look like weak bits.
+    /// It finds the signs of a protection, and the name only of Copylock on the Amiga; damaged sectors can look like weak bits.
     /// </summary>
     public sealed class ProtectionReport
     {
@@ -22,6 +22,8 @@ namespace KryoFluxGui
             public bool Unformatted, Recorded;
             public List<double> Closes = new List<double>(); // where a recording without known sectors closes, in ms after the index
             public double Turn;         // ms
+            public Copylock.State Lock;
+            public bool IndexInGap;     // of the Copylock track
         }
 
         public readonly List<string> Lines = new List<string>();
@@ -61,6 +63,7 @@ namespace KryoFluxGui
                 t.Unformatted = !t.Recorded || FormatDetector.IsUnformatted(s);
                 if (!t.Unformatted && s.IndexTime.Length > 1)
                 {
+                    t.Lock = Copylock.Find(s, out t.IndexInGap);
                     t.Closes = Splice.Find(s);
                     t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
                 }
@@ -161,6 +164,7 @@ namespace KryoFluxGui
                 foreach (Track t in tracks.Values) any |= !t.Unformatted;
                 Verdict = any ? "No track has standard PC, Amiga or Macintosh sectors, so nothing can be compared. C64 disks are not analysed. Keep the RAW files."
                     : "The disk is unformatted or erased.";
+                foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.Lock != Copylock.State.None) Lines.Add(TrackList(new List<int>(new int[] { t.Key })) + ": " + LockText(t.Value));
                 return;
             }
             int step = DiskConvert.DetectStep(good), last = 0;
@@ -203,6 +207,7 @@ namespace KryoFluxGui
                     // Tracks after the end of the data and unused sides are often empty or hold remains of other disks.
                     if (c > last || !sides[t.Key % 2]) continue;
                     if (t.Value.Unformatted) Add(t.Key, "unformatted track", false);
+                    else if (t.Value.Lock != Copylock.State.None) Add(t.Key, LockText(t.Value), false);
                     else Add(t.Key, "recorded, but without standard sectors: own format, or damaged", false);
                     continue;
                 }
@@ -242,7 +247,7 @@ namespace KryoFluxGui
             List<string> places = new List<string>();
             foreach (KeyValuePair<int, Track> t in tracks)
             {
-                if (t.Key / 2 % step != 0 || t.Key / 2 > last || !sides[t.Key % 2] || t.Value.Unformatted || t.Value.A.Best().Count > 0) continue;
+                if (t.Key / 2 % step != 0 || t.Key / 2 > last || !sides[t.Key % 2] || t.Value.Unformatted || t.Value.A.Best().Count > 0 || t.Value.IndexInGap) continue;
                 if (t.Value.Closes.Count != 1) { unknown.Add(t.Key); continue; }
                 double at = t.Value.Closes[0];
                 if (at < AtIndex || at > t.Value.Turn - AtIndex) { index.Add(t.Key); continue; }
@@ -253,6 +258,12 @@ namespace KryoFluxGui
             if (away.Count > 0) Lines.Add(TrackList(away) + ": the recording without known sectors closes away from the index (ms after it: " + string.Join(", ", places.GetRange(0, Math.Min(6, places.Count)).ToArray())
                 + (places.Count > 6 ? "..." : "") + "). A copy made from the RAW files is cut at the index too, and may not work");
             if (unknown.Count > 0) Lines.Add(TrackList(unknown) + ": the place where the recording without known sectors closes was not found");
+        }
+
+        static string LockText(Track t)
+        {
+            return "Copylock protection (Rob Northen), " + (t.Lock == Copylock.State.Whole ? "with the sectors of different speed that it measures" + (t.IndexInGap ? ". The index is between its sectors: a copy made from the RAW files keeps them whole" : "")
+                : "but without the sectors of different speed that it measures: probably a copy, which may not work");
         }
 
         const string Single = "single density (FM)";
