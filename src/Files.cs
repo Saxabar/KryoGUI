@@ -428,7 +428,7 @@ namespace KryoFluxGui
         public long Size;
         public DateTime? Time;
         public int Cluster;
-        public int Attributes = -1; // of FAT disks, -1 on the others
+        public int Attributes = -1; // of FAT and Amiga disks, -1 on the others
         public bool Damaged;       // set by Extract
         public string Problem = "";
         public string Checksum = ""; // CRC32 of the file as it is extracted, "damaged", or empty for a disk in the drive
@@ -440,6 +440,18 @@ namespace KryoFluxGui
         public readonly List<DiskFile> Files = new List<DiskFile>();
         public readonly List<string> Folders = new List<string>();
         public string Label = "";
+
+        /// <summary>Date and attributes of the folders, for the disks whose folders are in the list.</summary>
+        public readonly Dictionary<string, KeyValuePair<DateTime?, int>> FolderInfo = new Dictionary<string, KeyValuePair<DateTime?, int>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Longest name of the disk, 0 when the files of this kind of disk cannot be changed.</summary>
+        public virtual int LabelLength { get { return 0; } }
+        public virtual int[] AttributeBits { get { return new int[0]; } }
+        public virtual string[] AttributeNames { get { return new string[0]; } }
+
+        /// <summary>The attributes as letters, empty when the disk has none.</summary>
+        public virtual string AttributeText(int a) { return ""; }
+
         public int DamagedFolders; // folders with unreadable parts: files may be missing from the list
         public bool TableDamaged;  // FAT or ADFS map
         public long FreeBytes;

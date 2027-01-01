@@ -513,6 +513,7 @@ namespace KryoFluxGui
             NoteRow(t, types);
             ShowAssociations();
             Row(t, "KryoGUI", Link("https://github.com/Saxabar/KryoGUI"), null);
+            Row(t, "E-mail", Link("mailto:saxabar@gmail.com"), null);
             Row(t, "DTC", Link("https://www.kryoflux.com/?page=download"), null);
             return Page("Settings", t);
         }
@@ -540,7 +541,7 @@ namespace KryoFluxGui
         /// <summary>An address that is opened in the browser of the user.</summary>
         LinkLabel Link(string address)
         {
-            LinkLabel l = new LinkLabel(); l.Text = address; l.AutoSize = true;
+            LinkLabel l = new LinkLabel(); l.Text = address.Replace("mailto:", ""); l.AutoSize = true;
             l.LinkClicked += delegate
             {
                 try { System.Diagnostics.Process.Start(address); }
@@ -593,7 +594,7 @@ namespace KryoFluxGui
             deleteButton = MakeButton("Delete...", delegate { DeleteFiles(); });
             filesInfo = new Label(); filesInfo.AutoSize = true; filesInfo.ForeColor = SystemColors.GrayText;
             filesInfo.Dock = DockStyle.Bottom; filesInfo.Padding = new Padding(0, 5, 0, 2);
-            labelBox = new TextBox(); labelBox.MaxLength = 11;
+            labelBox = new TextBox();
             labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) e.SuppressKeyPress = true; };
             labelBox.TextChanged += delegate { if (saveImageButton != null) saveImageButton.Enabled = !busy && (workFile != "" || LabelPending); };
             new ToolTip().SetToolTip(labelBox, "The name of the disk. A new one is written when the image is saved.");
@@ -692,8 +693,8 @@ namespace KryoFluxGui
 
         void ShowFolder(string path)
         {
-            KeyValuePair<DateTime?, int> info = ((FatVolume)volume).FolderInfo[path];
-            fileList.AddRow(path, path + "\\", "folder", info.Key, info.Value, "");
+            KeyValuePair<DateTime?, int> info = volume.FolderInfo[path];
+            fileList.AddRow(path, path + "\\", "folder", info.Key, volume.AttributeText(info.Value), "");
         }
 
         /// <summary>The files of the list, or the selected ones with those of the selected folders.</summary>
@@ -715,18 +716,21 @@ namespace KryoFluxGui
         void ShowFiles()
         {
             fileList.BeginUpdate();
-            List<string> folders = volume is FatVolume ? new List<string>(volume.Folders) : new List<string>();
+            List<string> folders = new List<string>(volume.FolderInfo.Keys);
             folders.Sort(StringComparer.OrdinalIgnoreCase);
             int next = 0;
             foreach (DiskFile f in volume.Files)
             {
                 for (; next < folders.Count && string.Compare(folders[next] + "\\", f.Path, StringComparison.OrdinalIgnoreCase) < 0; next++) ShowFolder(folders[next]);
-                fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, f.Attributes, f.Checksum);
+                fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, volume.AttributeText(f.Attributes), f.Checksum);
                 if (f.Damaged) fileList.Items[fileList.Items.Count - 1].ForeColor = Color.Firebrick;
             }
             while (next < folders.Count) ShowFolder(folders[next++]);
             fileList.EndUpdate(); fileList.FitName();
+            shownLabel = volume.Label;
+            if (volume.LabelLength > 0) labelBox.MaxLength = volume.LabelLength;
             labelBox.Text = volume.Label;
+            shownLabel = labelBox.Text; // without what a text box cannot show
             string s = string.Format("{0}, {1:N0} bytes free.", volume.Files.Count == 1 ? "1 file" : volume.Files.Count + " files", volume.FreeBytes);
             if (volume.DamagedFolders > 0) s += " Some folders are damaged: files may be missing from the list.";
             if (volume.TableDamaged) s += " The file table is damaged: some files may be incomplete.";
@@ -872,7 +876,7 @@ namespace KryoFluxGui
         string savedAs = "";                    // where the user has saved last: the same image goes there again without asking
         string editNote = "";                   // what to tell when the changed image is open
 
-        bool CanEdit { get { return FromImage && volume is FatVolume; } }
+        bool CanEdit { get { return FromImage && volume != null && volume.LabelLength > 0; } }
 
         /// <summary>The only folder selected in the list, "" for the main one.</summary>
         string SelectedFolder { get { return fileList.SelectedItems.Count == 1 ? fileList.SelectedItems[0].Tag as string ?? "" : ""; } }
@@ -902,16 +906,16 @@ namespace KryoFluxGui
         };
 
         /// <summary>Changes the source image, in its temporary copy. A new label goes with any change.</summary>
-        void Edit(Action<FatEditor> change, string note)
+        void Edit(Action<ImageEditor> change, string note)
         {
-            if (!CanEdit) throw new ArgumentException("Open a PC, Atari ST, MSX, PC-98, FM Towns or X68000 image first.");
+            if (!CanEdit) throw new ArgumentException("Open a plain image of one of these disks first: " + ImageEditor.Systems + ".");
             string source = sourceFile, work = source == workFile ? source : Path.Combine(TempFiles.NewFolder("edit"), Path.GetFileName(source));
             string label = LabelPending ? labelBox.Text.Trim() : null;
             SetStatus("Changing the image...");
             List<string> renamed = null;
             Background(delegate
             {
-                FatEditor e = FatEditor.Open(source);
+                ImageEditor e = ImageEditor.Open(source);
                 change(e);
                 if (label != null) e.SetLabel(label);
                 Directory.CreateDirectory(Path.GetDirectoryName(work));
@@ -936,7 +940,7 @@ namespace KryoFluxGui
             string from = workFile != "" ? workFile : sourceFile, name = workFile != "" ? workName : Path.Combine(OutputFolder(sourceFile), Path.GetFileName(sourceFile));
             if (LabelPending)
             {
-                FatEditor e = FatEditor.Open(from);
+                ImageEditor e = ImageEditor.Open(from);
                 e.SetLabel(labelBox.Text.Trim());
                 from = Path.Combine(TempFiles.NewFolder("label"), Path.GetFileName(from));
                 Directory.CreateDirectory(Path.GetDirectoryName(from));
@@ -950,7 +954,7 @@ namespace KryoFluxGui
                 output = AskSave(ext == ".st" ? own + "|IMG|*.img" : own, Path.Combine(Path.GetDirectoryName(name), Path.GetFileNameWithoutExtension(name) + (File.Exists(name) ? " edited" : "") + ext));
                 if (output == null) return false;
             }
-            FatEditor.Write(output, File.ReadAllBytes(from));
+            ImageEditor.Write(output, File.ReadAllBytes(from));
             savedAs = output;
             if (workFile != "") workName = output;
             editNote = "Image saved: " + output;
@@ -983,7 +987,7 @@ namespace KryoFluxGui
         {
             Guard(delegate
             {
-                if (!CanEdit) throw new ArgumentException("Open a PC, Atari ST, MSX, PC-98, FM Towns or X68000 image first.");
+                if (!CanEdit) throw new ArgumentException("Open a plain image of one of these disks first: " + ImageEditor.Systems + ".");
                 // Whole paths of Windows, each with its folder from the one that was chosen.
                 List<KeyValuePair<string, string>> files = new List<KeyValuePair<string, string>>();
                 List<string> folders = new List<string>();
@@ -1005,7 +1009,7 @@ namespace KryoFluxGui
                     }
                 }
                 if (size > room) throw new IOException(string.Format("These files are larger than the whole disk, which holds {0}K.", volume.KBytes));
-                FatEditor now = FatEditor.Open(sourceFile);
+                ImageEditor now = ImageEditor.Open(sourceFile);
                 List<string> there = new List<string>();
                 foreach (KeyValuePair<string, string> f in files)
                 {
@@ -1017,7 +1021,7 @@ namespace KryoFluxGui
                 }
                 if (there.Count > 0 && Ask.Show(string.Format("Files that are already on the disk: {0}, for example:\r\n\r\n{1}\r\n\r\nReplace them?", there.Count, there[0]),
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-                Edit(delegate(FatEditor e)
+                Edit(delegate(ImageEditor e)
                 {
                     Dictionary<string, string> made = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     made[""] = folder;
@@ -1033,8 +1037,8 @@ namespace KryoFluxGui
             {
                 string into = SelectedFolder, name = AskName("New folder", "");
                 if (name == null) return;
-                if (FatEditor.Open(sourceFile).Existing(into, name) != null) throw new IOException("This name is already used: " + name);
-                Edit(delegate(FatEditor e) { e.AddFolder(into, name, DateTime.Now); }, "Folder created.");
+                if (ImageEditor.Open(sourceFile).Existing(into, name) != null) throw new IOException("This name is already used: " + name);
+                Edit(delegate(ImageEditor e) { e.AddFolder(into, name, DateTime.Now); }, "Folder created.");
             });
         }
 
@@ -1045,12 +1049,14 @@ namespace KryoFluxGui
                 if (fileList.SelectedItems.Count != 1) throw new ArgumentException("Select the file to rename.");
                 object tag = fileList.SelectedItems[0].Tag;
                 string path = tag as string ?? ((DiskFile)tag).Path, name = AskName("Rename " + path, path.Substring(path.LastIndexOf('\\') + 1));
-                if (name != null) Edit(delegate(FatEditor e) { e.Rename(path, name); }, path + " renamed.");
+                if (name != null) Edit(delegate(ImageEditor e) { e.Rename(path, name); }, path + " renamed.");
             });
         }
 
+        string shownLabel = "";
+
         /// <summary>Whether the label typed by the user is not yet that of the image.</summary>
-        bool LabelPending { get { return CanEdit && labelBox.Text.Trim() != volume.Label; } }
+        bool LabelPending { get { return CanEdit && labelBox.Text.Trim() != shownLabel.Trim(); } }
 
         /// <summary>Puts the label just typed in the image, before this is used elsewhere.</summary>
         void ApplyLabel() { Guard(delegate { Edit(delegate { }, "Label changed."); }); }
@@ -1114,19 +1120,19 @@ namespace KryoFluxGui
                 foreach (ListViewItem i in fileList.SelectedItems)
                 {
                     DiskFile f = i.Tag as DiskFile;
-                    KeyValuePair<DateTime?, int> now = f != null ? new KeyValuePair<DateTime?, int>(f.Time, f.Attributes) : ((FatVolume)volume).FolderInfo[(string)i.Tag];
+                    KeyValuePair<DateTime?, int> now = f != null ? new KeyValuePair<DateTime?, int>(f.Time, f.Attributes) : volume.FolderInfo[(string)i.Tag];
                     paths.Add(f != null ? f.Path : (string)i.Tag);
                     all &= now.Value; any |= now.Value;
                     if (time == null) time = now.Key;
                 }
                 if (paths.Count == 0) throw new ArgumentException("Select the files to change.");
-                PropertiesForm.Change c = AskProperties(paths.Count == 1 ? paths[0] : paths.Count + " items", all, any, time);
+                PropertiesForm.Change c = AskProperties(paths.Count == 1 ? paths[0] : paths.Count + " items", volume.AttributeBits, volume.AttributeNames, all, any, time);
                 if (c == null || c.Mask == 0 && c.Time == null) return;
-                Edit(delegate(FatEditor e) { foreach (string p in paths) e.SetProperties(p, c.Mask, c.Attributes, c.Time); }, (paths.Count == 1 ? paths[0] : paths.Count + " items") + " changed.");
+                Edit(delegate(ImageEditor e) { foreach (string p in paths) e.SetProperties(p, c.Mask, c.Attributes, c.Time); }, (paths.Count == 1 ? paths[0] : paths.Count + " items") + " changed.");
             });
         }
 
-        internal Func<string, int, int, DateTime?, PropertiesForm.Change> AskProperties = PropertiesForm.Ask;
+        internal Func<string, int[], string[], int, int, DateTime?, PropertiesForm.Change> AskProperties = PropertiesForm.Ask;
 
         void DeleteFiles()
         {
@@ -1141,7 +1147,7 @@ namespace KryoFluxGui
                 int count = Listed(false).Count;
                 if (Ask.Show(string.Format("Delete from the image: {0}{1}?", chosen.Count == 1 ? chosen[0] : chosen.Count + " items", folders.Count > 0 ? ", with all the files in the folders (" + count + ")" : ""),
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-                Edit(delegate(FatEditor e) { foreach (string p in chosen) e.Delete(p); }, (count == 1 ? "1 file" : count + " files") + " deleted.");
+                Edit(delegate(ImageEditor e) { foreach (string p in chosen) e.Delete(p); }, (count == 1 ? "1 file" : count + " files") + " deleted.");
             });
         }
 

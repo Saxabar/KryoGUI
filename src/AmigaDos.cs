@@ -17,6 +17,38 @@ namespace KryoFluxGui
         readonly int type = -1;    // last byte of the "DOS" mark, -1 when the boot block has none: bit 0 is FFS
         readonly HashSet<int> visited = new HashSet<int>();
 
+        internal readonly Dictionary<string, int> Headers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); // blocks of files and folders, by path
+        internal bool HasLinks;
+        internal int Blocks { get { return blocks; } }
+        internal int Type { get { return type; } }
+        internal bool Old { get { return (type & 1) == 0; } } // OFS
+
+        static readonly int[] bits = { 8, 4, 2, 1, 16, 32, 64, 128 };
+        static readonly string[] bitNames = { "Readable (r)", "Writable (w)", "Executable (e)", "Deletable (d)", "Archived (a)", "Pure (p)", "Script (s)", "Hold (h)" };
+        public override int LabelLength { get { return 30; } }
+        public override int[] AttributeBits { get { return bits; } }
+        public override string[] AttributeNames { get { return bitNames; } }
+
+        /// <summary>As the List command of AmigaDOS shows them.</summary>
+        public override string AttributeText(int a)
+        {
+            if (a < 0) return "";
+            char[] t = "hsparwed".ToCharArray();
+            for (int i = 0; i < 8; i++) if ((a >> 7 - i & 1) == 0) t[i] = '-';
+            return new string(t);
+        }
+
+        /// <summary>The disk has a 1 for what is not allowed in the last four.</summary>
+        static int Attributes(byte[] b) { return b[323] ^ 15; }
+
+        /// <summary>Two names can become the same in Windows.</summary>
+        string Unique(string path)
+        {
+            string s = path;
+            for (int i = 2; Headers.ContainsKey(s); i++) s = path + " (" + i + ")";
+            return s;
+        }
+
         public override int KBytes { get { return blocks / 2; } }
         public override int CodePage { get { return 28591; } }
 
@@ -100,17 +132,20 @@ namespace KryoFluxGui
 
         void AddEntry(string path, int n, byte[] b, int depth)
         {
-            string full = path + SafeName(Name(b));
+            string full = Unique(path + SafeName(Name(b)));
             int kind = Long(b, 508);
+            HasLinks |= kind != 2 && kind != -3;
+            Headers[full] = n;
             if (kind == 2)
             {
+                FolderInfo[full] = new KeyValuePair<DateTime?, int>(Date(b, 420), Attributes(b));
                 Folders.Add(full);
                 ReadFolder(full + "\\", b, depth + 1);
             }
             else if (kind == -3 || kind == -4)
             {
                 DiskFile f = new DiskFile();
-                f.Path = full; f.Cluster = n; f.Time = Date(b, 420);
+                f.Path = full; f.Cluster = n; f.Time = Date(b, 420); f.Attributes = Attributes(b);
                 if (kind == -4) // hard link: the content belongs to another file
                 {
                     f.Cluster = Long(b, 468);

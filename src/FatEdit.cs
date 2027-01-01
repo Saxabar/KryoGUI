@@ -8,56 +8,29 @@ using System.Text;
 namespace KryoFluxGui
 {
     /// <summary>
-    /// Changes to the files of a FAT12 image: PC, Atari ST, MSX, PC-98, FM Towns and X68000. They are made on a copy in memory,
-    /// that Save checks before it writes it. Names have 8 characters and 3 more, or 18 and 3 on the X68000.
+    /// Changes to the files of a FAT12 image: PC, Atari ST, MSX, PC-98, FM Towns and X68000. Names have 8 characters and 3 more,
+    /// or 18 and 3 on the X68000.
     /// </summary>
-    public sealed class FatEditor
+    public sealed class FatEditor : ImageEditor
     {
-        readonly byte[] image;
-        readonly Dictionary<string, byte[]> expected = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         FatVolume v;
 
-        /// <summary>Files and folders that got another name, as "old -> new".</summary>
-        public readonly List<string> Renamed = new List<string>();
+        internal FatEditor(byte[] b) : base(b, StringComparer.OrdinalIgnoreCase) { }
 
-        FatEditor(byte[] b) { image = b; Load(); }
-
-        public static FatEditor Open(string path)
+        protected override void Load()
         {
-            byte[] b = File.ReadAllBytes(path);
-            string note;
-            // Some images have a header or their sectors in another order.
-            byte[] plain = D88.Is(path) || Stx.Is(path) ? null : ImageConvert.ReadSectors(path, out note);
-            if (plain == null || plain.Length != b.Length || Array.IndexOf(new string[] { ".hfe", ".apd" }, Path.GetExtension(path).ToLowerInvariant()) >= 0)
-                throw new NotSupportedException("The files can be changed only in a plain sector image: convert this one to IMG, ST or XDF in the Write page, then open the new image.");
-            if (!(Volume.Open(DiskSource.FromBytes(b)) is FatVolume)) throw new NotSupportedException("The files can be changed only on PC, Atari ST, MSX, PC-98, FM Towns and X68000 disks.");
-            FatEditor e = new FatEditor(b);
-            foreach (DiskFile f in e.v.Files)
-            {
-                byte[] content = e.v.ReadFile(f);
-                if (!f.Damaged && !e.expected.ContainsKey(f.Path)) e.expected[f.Path] = content;
-            }
-            return e;
-        }
-
-        void Load()
-        {
-            v = FatVolume.OpenFat(DiskSource.FromBytes(image));
+            volume = v = FatVolume.OpenFat(DiskSource.FromBytes(image));
             if (v.TableDamaged || v.DamagedFolders > 0) throw new InvalidDataException("The file system of this image is damaged or not standard: it is not safe to change its files.");
         }
 
-        /// <summary>Path of the file or folder that a new name would replace, null when it is free.</summary>
-        public string Existing(string folder, string name)
+        public override string Existing(string folder, string name)
         {
             string s;
             bool same = v.Short(name, out s);
             return same ? v.Find(folder, s) : null;
         }
 
-        static string Join(string folder, string name) { return folder == "" ? name : folder + "\\" + name; }
-
-        /// <summary>Adds a file in a folder, "" for the main one. A file with the same name is replaced.</summary>
-        public void Add(string folder, string name, byte[] data, DateTime time)
+        public override void Add(string folder, string name, byte[] data, DateTime time)
         {
             string old = Existing(folder, name);
             if (old != null)
@@ -70,8 +43,7 @@ namespace KryoFluxGui
             expected[path] = data;
         }
 
-        /// <summary>Makes a folder, or finds the one that is there. Returns its path.</summary>
-        public string AddFolder(string folder, string name, DateTime time)
+        public override string AddFolder(string folder, string name, DateTime time)
         {
             string old = Existing(folder, name);
             if (old != null)
@@ -94,75 +66,37 @@ namespace KryoFluxGui
             return s;
         }
 
-        /// <summary>Deletes a file, or a folder with all it holds.</summary>
-        public void Delete(string path)
+        public override void Delete(string path)
         {
-            if (v.Folders.Contains(path))
-            {
-                foreach (DiskFile f in new List<DiskFile>(v.Files)) if (f.Path.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase)) Delete(f.Path);
-                foreach (string f in new List<string>(v.Folders)) if (f.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase) && v.Folders.Contains(f)) Delete(f);
-            }
+            if (v.Folders.Contains(path)) Empty(path);
             v.Remove(image, path);
             expected.Remove(path);
             Load();
         }
 
-        public void Rename(string path, string name)
+        public override void Rename(string path, string name)
         {
-            string s, folder = path.Contains("\\") ? path.Substring(0, path.LastIndexOf('\\')) : "";
+            string s, folder = Parent(path);
             if (!v.Short(name, out s)) throw new ArgumentException("This disk allows " + v.NameRule + ".");
             string other = v.Find(folder, s);
             if (other != null && !string.Equals(other, path, StringComparison.OrdinalIgnoreCase)) throw new IOException("This name is already used: " + other);
             bool wasFolder = v.Folders.Contains(path);
             v.Rename(image, path, s);
             Load();
-            string now = v.Find(folder, s);
-            Dictionary<string, byte[]> moved = new Dictionary<string, byte[]>();
-            foreach (string k in new List<string>(expected.Keys))
-                if (string.Equals(k, path, StringComparison.OrdinalIgnoreCase) || wasFolder && k.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase))
-                {
-                    moved[now + k.Substring(path.Length)] = expected[k];
-                    expected.Remove(k);
-                }
-            foreach (KeyValuePair<string, byte[]> m in moved) expected[m.Key] = m.Value;
+            Moved(path, v.Find(folder, s), wasFolder);
         }
 
-        /// <summary>Changes the attributes in mask, and the date when there is one.</summary>
-        public void SetProperties(string path, int mask, int attributes, DateTime? time)
+        public override void SetProperties(string path, int mask, int attributes, DateTime? time)
         {
             v.SetProperties(image, path, mask, attributes, time);
             Load();
         }
 
-        /// <summary>Sets the name of the disk, or removes it when it is empty.</summary>
-        public void SetLabel(string label)
+        /// <summary>An empty label removes the one of the disk.</summary>
+        public override void SetLabel(string label)
         {
             v.SetLabel(image, label);
             Load();
-        }
-
-        /// <summary>Checks that every file has the content it should have, then writes the image.</summary>
-        public void Save(string output)
-        {
-            Dictionary<string, byte[]> found = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (DiskFile f in v.Files) if (!found.ContainsKey(f.Path)) found[f.Path] = v.ReadFile(f);
-            foreach (KeyValuePair<string, byte[]> e in expected)
-            {
-                byte[] b;
-                bool same = found.TryGetValue(e.Key, out b) && b.Length == e.Value.Length;
-                for (int i = 0; same && i < b.Length; i++) same = b[i] == e.Value[i];
-                if (!same) throw new InvalidDataException("The change would damage " + e.Key + ": nothing was saved.");
-            }
-            Write(output, image);
-        }
-
-        /// <summary>Writes a file so that the old one stays whole until the new one is complete.</summary>
-        public static void Write(string output, byte[] image)
-        {
-            string temporary = output + ".new";
-            File.WriteAllBytes(temporary, image);
-            try { if (File.Exists(output)) File.Replace(temporary, output, null); else File.Move(temporary, output); }
-            catch { File.Delete(temporary); throw; }
         }
     }
 
@@ -230,12 +164,16 @@ namespace KryoFluxGui
         }
 
         int labelEntry = -1;            // place of the name of the disk in the image
-        internal readonly Dictionary<string, KeyValuePair<DateTime?, int>> FolderInfo = new Dictionary<string, KeyValuePair<DateTime?, int>>(StringComparer.OrdinalIgnoreCase); // date and attributes
 
         internal const int ReadOnly = 1, Hidden = 2, SystemFile = 4, Archive = 32;
 
-        /// <summary>The attributes as letters, empty when the disk has none.</summary>
-        internal static string AttributeText(int a)
+        static readonly int[] bits = { ReadOnly, Hidden, SystemFile, Archive };
+        static readonly string[] bitNames = { "Read only (R)", "Hidden (H)", "System (S)", "Archive (A)" };
+        public override int[] AttributeBits { get { return bits; } }
+        public override string[] AttributeNames { get { return bitNames; } }
+        public override int LabelLength { get { return 11; } }
+
+        public override string AttributeText(int a)
         {
             return a < 0 ? "" : ((a & ReadOnly) != 0 ? "R" : "") + ((a & Hidden) != 0 ? "H" : "") + ((a & SystemFile) != 0 ? "S" : "") + ((a & Archive) != 0 ? "A" : "");
         }

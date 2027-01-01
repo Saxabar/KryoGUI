@@ -120,11 +120,11 @@ namespace KryoFluxGui
 
         public static string Date(DateTime? t) { return t == null ? "" : t.Value.ToString("yyyy-MM-dd HH:mm"); }
 
-        public void AddRow(object tag, string name, string size, DateTime? time, int attributes, string checksum)
+        public void AddRow(object tag, string name, string size, DateTime? time, string attributes, string checksum)
         {
             ListViewItem i = new ListViewItem(name);
             i.Tag = tag;
-            i.SubItems[0].Tag = new string[] { name, size, Date(time), FatVolume.AttributeText(attributes), checksum };
+            i.SubItems[0].Tag = new string[] { name, size, Date(time), attributes, checksum };
             Fill(i);
             Items.Add(i);
         }
