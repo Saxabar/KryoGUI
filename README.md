@@ -175,8 +175,10 @@ The code is limited to C# 5, the newest version that compiler supports.
   DIM, a dump or a floppy, make a sector image first.
   The label of the disk is in the box above the list, where it can be changed; the new one is written when the image is saved. `Date and attributes...`, with the right button, changes those of
   the selected files. `New image...` creates an empty image in the format of the preset, ready to be filled if it is one of these disks.
-- **List of the files**: the right button on the titles of the list chooses the columns (size, date, attributes), which can also be
+- **List of the files**: the right button on the titles of the list chooses the columns (size, date, attributes, CRC32), which can also be
   dragged to another place; the program remembers them. The attributes are those of FAT disks: R read only, H hidden, S system, A archive.
+  The CRC32 is that of the file as it is extracted, for images and RAW dumps; it says `damaged` when some sectors cannot be read, and stays empty
+  for a floppy in the drive, where it would need to read the whole disk.
   The button with the sheet saves the list as a text, for any disk.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never

@@ -14,8 +14,8 @@ namespace KryoFluxGui
     /// </summary>
     sealed class FileListView : ListView
     {
-        static readonly string[] Keys = { "name", "size", "date", "attributes" }, Titles = { "Name", "Size", "Date", "Attributes" };
-        static readonly int[] Usual = { 170, 70, 110, 70 };
+        static readonly string[] Keys = { "name", "size", "date", "attributes", "crc32" }, Titles = { "Name", "Size", "Date", "Attributes", "CRC32" };
+        static readonly int[] Usual = { 170, 70, 110, 70, 70 };
 
         readonly ContextMenuStrip titles = new ContextMenuStrip();
         readonly int[] widths = (int[])Usual.Clone();
@@ -52,13 +52,15 @@ namespace KryoFluxGui
             Build();
         }
 
-        /// <summary>Order, choice and widths of the columns, such as "name,date:110,size:70".</summary>
+        /// <summary>Order, choice and widths of the columns, such as "name,date:110,size:70,-crc32": the last one is hidden.</summary>
         public string Arrangement
         {
             get
             {
                 Remember();
-                return string.Join(",", shown.ConvertAll(delegate(string k) { return k == "name" ? k : k + ":" + widths[Index(k)]; }).ToArray());
+                List<string> l = shown.ConvertAll(delegate(string k) { return k == "name" ? k : k + ":" + widths[Index(k)]; });
+                foreach (string k in Keys) if (!shown.Contains(k)) l.Add("-" + k);
+                return string.Join(",", l.ToArray());
             }
         }
 
@@ -75,6 +77,7 @@ namespace KryoFluxGui
                 l.Add(p[0]);
                 if (p.Length > 1 && int.TryParse(p[1], out w) && w >= 20 && w <= 1000) widths[i] = w;
             }
+            if (!text.Contains("crc32")) l.Add("crc32"); // saved by a version without this column
             shown = l.Contains("name") ? l : new List<string>(Keys);
             Build();
         }
@@ -111,18 +114,17 @@ namespace KryoFluxGui
         void Fill(ListViewItem i)
         {
             while (i.SubItems.Count > 1) i.SubItems.RemoveAt(1);
-            DiskFile f = i.Tag as DiskFile;
             string[] all = (string[])i.SubItems[0].Tag;
             foreach (ColumnHeader c in Columns) if (c.Index > 0) i.SubItems.Add(all[Index((string)c.Tag)]);
         }
 
         public static string Date(DateTime? t) { return t == null ? "" : t.Value.ToString("yyyy-MM-dd HH:mm"); }
 
-        public void AddRow(object tag, string name, string size, DateTime? time, int attributes)
+        public void AddRow(object tag, string name, string size, DateTime? time, int attributes, string checksum)
         {
             ListViewItem i = new ListViewItem(name);
             i.Tag = tag;
-            i.SubItems[0].Tag = new string[] { name, size, Date(time), FatVolume.AttributeText(attributes) };
+            i.SubItems[0].Tag = new string[] { name, size, Date(time), FatVolume.AttributeText(attributes), checksum };
             Fill(i);
             Items.Add(i);
         }

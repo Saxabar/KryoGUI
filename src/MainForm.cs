@@ -652,10 +652,12 @@ namespace KryoFluxGui
         string extractFolder = ""; // the last one used
 
         /// <summary>Opens the disk held by an image or a dump. Many originals have no standard file system: problem tells why.</summary>
-        static Volume OpenVolume(string path, out DiskSource disk, out string problem)
+        static Volume OpenVolume(string path, out DiskSource disk, out string problem) { return OpenVolume(path, null, out disk, out problem); }
+
+        static Volume OpenVolume(string path, Dictionary<string, TrackAnalysis> known, out DiskSource disk, out string problem)
         {
             disk = null; problem = "";
-            try { disk = DiskSource.Open(path); return Volume.Open(disk); }
+            try { disk = DiskSource.Open(path); if (known != null) disk.Known = known; Volume v = Volume.Open(disk); v.FindChecksums(disk); return v; }
             catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; return null; }
         }
 
@@ -692,7 +694,7 @@ namespace KryoFluxGui
         void ShowFolder(string path)
         {
             KeyValuePair<DateTime?, int> info = ((FatVolume)volume).FolderInfo[path];
-            fileList.AddRow(path, path + "\\", "folder", info.Key, info.Value);
+            fileList.AddRow(path, path + "\\", "folder", info.Key, info.Value, "");
         }
 
         /// <summary>The files of the list, or the selected ones with those of the selected folders.</summary>
@@ -720,7 +722,8 @@ namespace KryoFluxGui
             foreach (DiskFile f in volume.Files)
             {
                 for (; next < folders.Count && string.Compare(folders[next] + "\\", f.Path, StringComparison.OrdinalIgnoreCase) < 0; next++) ShowFolder(folders[next]);
-                fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, f.Attributes);
+                fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, f.Attributes, f.Checksum);
+                if (f.Damaged) fileList.Items[fileList.Items.Count - 1].ForeColor = Color.Firebrick;
             }
             while (next < folders.Count) ShowFolder(folders[next++]);
             fileList.EndUpdate(); fileList.FitName();
@@ -1092,11 +1095,11 @@ namespace KryoFluxGui
                 int longest = 20;
                 foreach (ListViewItem i in fileList.Items) longest = Math.Max(longest, i.Text.Length);
                 List<string> l = new List<string>(new string[] { filesDisk.Name, DiskTitle + ", " + filesInfo.Text });
-                l.Add(""); l.Add("Name".PadRight(longest) + "Size".PadLeft(12) + "  " + "Date".PadRight(16) + "  Attributes");
+                l.Add(""); l.Add("Name".PadRight(longest) + "Size".PadLeft(12) + "  " + "Date".PadRight(16) + "  Attributes  CRC32");
                 foreach (ListViewItem i in fileList.Items)
                 {
                     string[] all = (string[])i.SubItems[0].Tag;
-                    l.Add((all[0].PadRight(longest) + all[1].PadLeft(12) + "  " + all[2].PadRight(16) + "  " + all[3]).TrimEnd());
+                    l.Add((all[0].PadRight(longest) + all[1].PadLeft(12) + "  " + all[2].PadRight(16) + "  " + all[3].PadRight(10) + "  " + all[4]).TrimEnd());
                 }
                 File.WriteAllLines(output, l.ToArray(), System.Text.Encoding.UTF8);
                 SetStatus("List saved: " + output);
@@ -2364,12 +2367,13 @@ namespace KryoFluxGui
         /// <summary>Tells the format of a dump and fills the Files page.</summary>
         void DescribeDump(string folder, string done)
         {
+            Dictionary<string, TrackAnalysis> known = decoded; decoded = null;
             FormatDetector r = null; bool first = false; DiskSource disk = null; Volume v = null; string problem = "";
             SetStatus("Analyzing...");
             Background(delegate
             {
                 r = FormatDetector.Detect(folder); first = HasFirstTracks(folder);
-                if (r.HasFiles) v = OpenVolume(folder, out disk, out problem);
+                if (r.HasFiles) v = OpenVolume(folder, known, out disk, out problem);
                 if (disk != null) disk.Name = ShownName(folder);
             }, delegate(Exception e)
             {
@@ -2384,6 +2388,8 @@ namespace KryoFluxGui
             });
         }
 
+        Dictionary<string, TrackAnalysis> decoded; // stream files of the dump just loaded, for DescribeDump
+
         /// <summary>Decodes every track of a dump. clear drops what DTC reported about it.</summary>
         void LoadDump(string folder, bool clear, Action<int> done)
         {
@@ -2391,9 +2397,11 @@ namespace KryoFluxGui
             dumpFolder = folder;
             SetStatus("Analysing sectors...");
             Dictionary<int, TrackAnalysis> r = new Dictionary<int, TrackAnalysis>();
+            Dictionary<string, TrackAnalysis> byFile = new Dictionary<string, TrackAnalysis>();
+            decoded = null;
             Background(delegate
             {
-                foreach (KeyValuePair<int, string> f in DiskConvert.FindTracks(folder)) r[f.Key] = Mfm.Analyse(FluxStream.Load(f.Value));
+                foreach (KeyValuePair<int, string> f in DiskConvert.FindTracks(folder)) byFile[f.Value] = r[f.Key] = Mfm.Analyse(FluxStream.Load(f.Value));
             }, delegate(Exception e)
             {
                 if (e != null) { Fail(e); return; }
@@ -2404,6 +2412,7 @@ namespace KryoFluxGui
                 }
                 SetBusy(false);
                 if (map.Selected >= 0) ShowTrack(map.Selected);
+                decoded = byFile;
                 done(r.Count);
             });
         }

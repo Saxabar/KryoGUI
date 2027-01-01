@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace KryoFluxGui
 {
@@ -111,22 +112,43 @@ namespace KryoFluxGui
         TrackAnalysis Track(int key)
         {
             TrackAnalysis a;
-            if (cache.TryGetValue(key, out a)) return a;
+            if (!cache.TryGetValue(key, out a)) cache[key] = a = Decode(key);
+            return a;
+        }
+
+        /// <summary>Decodes all the tracks together, which takes less than one at a time when all the files are to be read.</summary>
+        internal void DecodeAll()
+        {
+            List<int> keys = new List<int>(files.Keys);
+            if (cells != null) for (int k = 0; k < cells.Cylinders * 2; k++) keys.Add(k);
+            keys.RemoveAll(delegate(int k) { return cache.ContainsKey(k); });
+            ParallelOptions few = new ParallelOptions();
+            few.MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount - 1));
+            TrackAnalysis[] done = new TrackAnalysis[keys.Count];
+            Parallel.For(0, keys.Count, few, delegate(int i) { done[i] = Decode(keys[i]); });
+            for (int i = 0; i < done.Length; i++) cache[keys[i]] = done[i];
+        }
+
+        TrackAnalysis Decode(int key)
+        {
+            TrackAnalysis a = null;
             List<string> l;
             if (cells != null)
             {
                 CellTrack t = key / 2 < cells.Cylinders && key % 2 < cells.Heads ? cells.Tracks[key / 2, key % 2] : null;
                 if (t != null && t.Cells.Length > 0) a = Mfm.Analyse(FluxStream.Parse(FluxStream.Build(t.Cells, t.CellUs, 2, t.Widths)));
             }
-            else if (files.TryGetValue(key, out l))
+            else if (files.TryGetValue(key, out l) && (l.Count != 1 || !Known.TryGetValue(l[0], out a)))
                 foreach (string f in l)
                 {
                     TrackAnalysis b = Mfm.Analyse(FluxStream.Load(f));
                     if (a == null) a = b; else a.Sectors.AddRange(b.Sectors);
                 }
-            cache[key] = a;
             return a;
         }
+
+        /// <summary>Stream files already decoded elsewhere. Read only: the map shows the same ones.</summary>
+        internal Dictionary<string, TrackAnalysis> Known = new Dictionary<string, TrackAnalysis>();
 
         /// <summary>Distance of the tracks, 2 for a 40-track disk in an 80-track drive. Found by itself when it is not set.</summary>
         public int Step
@@ -409,6 +431,7 @@ namespace KryoFluxGui
         public int Attributes = -1; // of FAT disks, -1 on the others
         public bool Damaged;       // set by Extract
         public string Problem = "";
+        public string Checksum = ""; // CRC32 of the file as it is extracted, "damaged", or empty for a disk in the drive
     }
 
     /// <summary>File system of a disk.</summary>
@@ -501,6 +524,20 @@ namespace KryoFluxGui
                 d[f] = t;
             }
             return d;
+        }
+
+        /// <summary>Finds the CRC32 of the files of an image or a dump. Those of a live disk are not read for this.</summary>
+        public void FindChecksums(DiskSource d)
+        {
+            if (d.Live || Files.Count == 0) return;
+            d.DecodeAll();
+            foreach (DiskFile f in Files)
+            {
+                byte[] b;
+                try { b = ReadFile(f); }
+                catch (Exception) { continue; } // the list is shown anyway, and extracting the file tells the reason
+                f.Checksum = f.Damaged ? "damaged" : Archive.Crc32(b, 0, b.Length).ToString("X8");
+            }
         }
 
         public void Extract(Dictionary<DiskFile, string> targets)
