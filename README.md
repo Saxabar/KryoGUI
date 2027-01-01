@@ -143,6 +143,10 @@ The code is limited to C# 5, the newest version that compiler supports.
   lists the protected tracks. Weak bits are written as pulses that can be read in two ways. An STX holds only what the drive
   controller could see, so not every protection is sure to work on a real disk. The comparison after writing checks only the
   normal sectors. A conversion to HFE loses weak bits and changes of speed, HFE version 3 keeps them; one to a sector image loses the whole protection.
+  A dump (RAW or SCP) of a double density disk can become an STX, for the emulators that read Pasti images: choose the `Atari ST` preset and `STX` in the
+  Read page. It holds the place, the speed and the state of every sector, and all the bytes of the tracks. The bits that change between the revolutions
+  of a sector that is never good are marked as weak, so a damaged sector can look like a protected one: the log tells how many there are.
+  Read at least 3 revolutions, 5 or more when the disk is protected. Keep the RAW files too.
 - **HFE version 3** (`HFE v3`, in the Read and Write pages): for floppy emulators that read it, such as a Gotek with FlashFloppy or an HxC.
   From an STX it keeps the weak bits and the changes of speed. From a RAW dump it compares the revolutions: in the MFM sectors that are never
   good, the bits that change become weak, and the emulator changes them at every revolution. A damaged sector looks the same.

@@ -259,7 +259,7 @@ namespace KryoFluxGui
         /// Marks the bits that differ. Weak bits can also add or lose a cell: then the rest of the sector is looked for a
         /// few cells before or after.
         /// </summary>
-        static void Compare(List<byte> c, int a, int b, bool[] changes)
+        internal static void Compare(List<byte> c, int a, int b, bool[] changes)
         {
             int n = changes.Length * 2;
             for (int i = 0; i < n; i += 2)

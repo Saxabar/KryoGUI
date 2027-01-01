@@ -141,7 +141,7 @@ namespace KryoFluxGui
         /// Sync marks after a run of equal bytes. The controller finds its place on the first one, so it reads that badly
         /// and only the others are A1.
         /// </summary>
-        static List<int> Marks(byte[] b)
+        internal static List<int> Marks(byte[] b)
         {
             List<int> l = new List<int>();
             for (int i = 10; i + 2 < b.Length; i++)
@@ -350,7 +350,7 @@ namespace KryoFluxGui
             foreach (Item s in t.Items)
             {
                 if (s.At < 0) continue;
-                bool ok = Read(c, s.At) == 0xFE && Read(c, s.At + 48) == s.Sector.R;
+                bool ok = Read(c, s.At) == 0xFE && Read(c, s.At + 48) == s.Sector.R && Synced(c, s.At) && (s.DataAt < 0 || Synced(c, s.DataAt));
                 for (int i = 0; ok && i < s.Kept; i++)
                     if (((Read(c, s.DataAt + 16 + i * 16) ^ s.Sector.Data[i]) & (s.Mask == null ? 0xFF : s.Mask[i])) != 0) ok = false;
                 if (!ok) Failed.Add(name + "/" + s.Sector.R);
@@ -444,6 +444,12 @@ namespace KryoFluxGui
             for (int k = 0; k < 48; k++) c[At(c, p - 48 + k)] = (byte)(0x4489 >> 15 - k % 16 & 1);
             // The last bit of the mark is a 1: there is no clock after it.
             c[At(c, p)] = 0;
+        }
+
+        static bool Synced(byte[] c, int p)
+        {
+            for (int k = 0; k < 48; k++) if (c[At(c, p - 48 + k)] != (0x4489 >> 15 - k % 16 & 1)) return false;
+            return true;
         }
 
         /// <summary>Nearest place to p where these bytes are, at any alignment, -1 when there is none.</summary>

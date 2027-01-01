@@ -436,6 +436,7 @@ namespace KryoFluxGui
             ToImd = new Conversion("IMD (ImageDisk)", "imd", "For CP/M and other old computers, single density included. Keeps the number, the size and the state of every sector, so odd formats survive, but not the most complex protections."),
             To2mg = new Conversion("2MG (Apple II, IIgs)", "2mg", "For the emulators of the Apple IIgs: the same sectors as a PO image, after a header."),
             ToMsa = new Conversion("MSA (Atari ST)", "msa", "For Atari ST emulators: the same sectors as an ST image, in a smaller file. A copy protection is lost."),
+            ToStx = new Conversion("STX (protected Atari ST)", "stx", "For Atari ST emulators that read Pasti images. Keeps the place, the speed, the weak bits and the wrong checksums of the sectors, and all the bytes of the tracks, so most protections survive. Read at least 3 revolutions, or the weak bits are not found."),
             ToDuf = new Conversion("DUF (protected X68000)", "duf", "For XM6 Pro-68k, only for disks with the protection on track 4.1, such as Alien Syndrome. Creates the .duf image and a second file with that track: copy the second one to the Data folder of the emulator."),
             CheckOnly = new Conversion("Check only (nothing saved)", "check", "Reads the tracks and shows which are good, unstable or damaged, and the files. Nothing is saved: the files just read are deleted when another disk is checked or the program ends.");
 
@@ -450,7 +451,7 @@ namespace KryoFluxGui
             l.Add(new Conversion(name + " image", "image", type.StartsWith("22") ? "Keeps the data of every track as it is, for protected disks." : "Holds only the data of the sectors: a copy protection is lost."));
             if (type == "9" && extension == ".po") l.Add(To2mg);
             if (type != "4" && type != "3") return l;
-            if (extension == ".st") l.Add(ToMsa);
+            if (extension == ".st") { l.Add(ToMsa); l.Add(ToStx); }
             l.Add(ToHfe);
             l.Add(ToHfe3);
             if (extension == ".adf") l.Add(ToApd);
@@ -3013,6 +3014,7 @@ namespace KryoFluxGui
             all.AddRange(Directory.GetDirectories(folder, "reread-*")); all.AddRange(Directory.GetDirectories(folder, "replaced-*"));
             if (target.StartsWith("mac")) return DiskConvert.StreamsToMac(all, target == "mac800" ? 2 : 1, output);
             if (target == "msa") return DiskConvert.StreamsToMsa(all, output);
+            if (target == "stx") return StxWriter.FromStreams(all, output);
             if (target == "2mg") return DiskConvert.StreamsTo2mg(all, output);
             if (target == "imd") return DiskConvert.StreamsToImd(all, output);
             if (target == "d88") return DiskConvert.StreamsToD88(all, output);
