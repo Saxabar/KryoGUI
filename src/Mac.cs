@@ -278,13 +278,38 @@ namespace KryoFluxGui
 
         // ---------------------------------------------------------------- decoding
 
+        /// <summary>Cells of a disk written at the speeds of the Mac, in parts of a revolution, for every group of 16 tracks.</summary>
+        static readonly double[] Zones = { 1 / 75500.0, 1 / 68800.0, 1 / 62100.0, 1 / 55900.0, 1 / 49500.0 };
+
         /// <summary>Decodes a track, empty when it has no Mac sectors.</summary>
         public static TrackAnalysis Analyse(FluxStream s)
+        {
+            double guess = FindCell(s);
+            TrackAnalysis best = Analyse(s, guess);
+            if (best.GoodCount > 0 && best.BadCount == 0 && best.UnstableCount == 0) return best;
+            // On an empty disk the same few bytes fill the track, and their shortest interval is longer than a cell.
+            FluxStream part = new FluxStream(); // a header in the first third is enough to go on: most tracks are not of a Mac
+            part.IndexTime = s.IndexTime; part.Flux = new int[s.Flux.Length / 3];
+            Array.Copy(s.Flux, part.Flux, part.Flux.Length);
+            foreach (double z in Zones)
+            {
+                double cell = z * s.RevolutionMs * 1000;
+                if (cell == 0 || Math.Abs(cell - guess) < cell * 0.01) continue;
+                if (!best.Mac && !Analyse(part, cell).Mac) continue;
+                TrackAnalysis a = Analyse(s, cell);
+                if (GoodReadings(a) > GoodReadings(best) || a.Mac && !best.Mac) best = a;
+            }
+            return best;
+        }
+
+        static int GoodReadings(TrackAnalysis a) { int n = 0; foreach (Sector x in a.Sectors) if (x.DataOk) n++; return n; }
+
+        static TrackAnalysis Analyse(FluxStream s, double cellUs)
         {
             TrackAnalysis a = new TrackAnalysis();
             a.RevolutionMs = s.RevolutionMs;
             a.IndexTime = s.IndexTime;
-            a.CellUs = FindCell(s);
+            a.CellUs = cellUs;
             if (a.CellUs == 0) return a;
             List<byte> cells = new List<byte>(s.Flux.Length * 3);
             List<double> time = new List<double>(s.Flux.Length * 3);
