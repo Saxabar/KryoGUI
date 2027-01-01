@@ -367,7 +367,7 @@ namespace KryoFluxGui
             new ToolTip().SetToolTip(protectionButton, "Looks for signs of copy protection in the dump just read or opened, and tells whether an image is enough");
             Row(t, "", Flow(readButton, protectionButton), null);
             rereadRevs = Number(2, 50, 10);
-            rereadButton = MakeButton("Re-read doubtful tracks", delegate { StartReread(); });
+            rereadButton = MakeButton("Re-read doubtful tracks", delegate { StartReread(map.Doubtful(), false); });
             Row(t, "", Flow(rereadButton, rereadRevs, Text2("rev.")), null);
             lockable.Add(readButton); lockable.Add(rereadButton);
             imageOnly.AddRange(new Control[] { sectorSize, sectorCount, trackStep, rpm });
@@ -1294,12 +1294,13 @@ namespace KryoFluxGui
         {
             bool write = tabs.SelectedIndex == 1, choose = tabs.SelectedIndex < 2 && (write ? writeStart : startTrack).Enabled, dump = dumpFolder != "" && !busy;
             if (!choose && !dump) return false;
-            string what = write ? "Write" : "Read", track = string.Format("track {0:00}.{1}", key / 2, key % 2);
+            string what = write ? "Write" : "Read", track = "track " + TrackName(key);
             menu.Items.Clear();
             if (dump)
             {
                 menu.Items.Add("Export " + track + "...", null, delegate { ExportTrack(key); }).Enabled = map.AnalysisOf(key) != null;
-                menu.Items.Add("Import " + track + "...", null, delegate { ImportTrack(key); }).Enabled = !IsTemporary(dumpFolder) || dumpFolder == packedFolder;
+                menu.Items.Add("Import " + track + "...", null, delegate { ImportTrack(key); }).Enabled = CanChangeDump;
+                menu.Items.Add("Re-read " + track + (FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = FromDrive && CanChangeDump;
                 if (!choose) return true;
                 menu.Items.Add(new ToolStripSeparator());
             }
@@ -1335,6 +1336,19 @@ namespace KryoFluxGui
             SetStatus(string.Format("{0}: tracks {1}-{2}, sides {3}.", write ? "Write" : "Read", first.Value, last.Value, side.Text));
         }
 
+        /// <summary>The changes to a dump taken out of an archive would be lost, except for the one just read into it.</summary>
+        bool CanChangeDump { get { return !IsTemporary(dumpFolder) || dumpFolder == packedFolder; } }
+
+        static string TrackName(int key) { return string.Format("{0:00}.{1}", key / 2, key % 2); }
+
+        /// <summary>The file for a track that a dump does not have, named like the others.</summary>
+        static string NewTrack(string folder, SortedDictionary<int, string> tracks, int key)
+        {
+            string prefix = "track";
+            foreach (string f in tracks.Values) { prefix = Path.GetFileName(f); prefix = prefix.Substring(0, prefix.Length - "00.0.raw".Length); break; }
+            return Path.Combine(folder, prefix + TrackName(key) + ".raw");
+        }
+
         /// <summary>Saves the stream file of a track of the dump.</summary>
         void ExportTrack(int key)
         {
@@ -1342,11 +1356,11 @@ namespace KryoFluxGui
             {
                 string file;
                 if (!DiskConvert.FindTracks(dumpFolder).TryGetValue(key, out file)) throw new ArgumentException("The dump does not have this track.");
-                string output = AskSave("KryoFlux stream|*.raw", Path.Combine(IsTemporary(dumpFolder) ? readFolder.Text : Path.GetDirectoryName(dumpFolder), string.Format("track{0:00}.{1}.raw", key / 2, key % 2)));
+                string output = AskSave("KryoFlux stream|*.raw", Path.Combine(IsTemporary(dumpFolder) ? readFolder.Text : Path.GetDirectoryName(dumpFolder), "track" + TrackName(key) + ".raw"));
                 if (output == null) return;
                 if (string.Equals(Path.GetFullPath(output), Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("This is the file of the dump: choose another folder or name.");
                 File.Copy(file, output, true);
-                string m = string.Format("Track {0:00}.{1} saved: {2}", key / 2, key % 2, output);
+                string m = "Track " + TrackName(key) + " saved: " + output;
                 Log(m); SetStatus(m);
             });
         }
@@ -1365,7 +1379,7 @@ namespace KryoFluxGui
         {
             Guard(delegate
             {
-                string folder = dumpFolder, name = string.Format("{0:00}.{1}", key / 2, key % 2);
+                string folder = dumpFolder, name = TrackName(key);
                 string input = AskTrack("File for track " + name);
                 if (input == null) return;
                 byte[] data = File.ReadAllBytes(input);
@@ -1377,8 +1391,7 @@ namespace KryoFluxGui
                 string other = own.Success && own.Groups[1].Value != name ? "\r\n\r\nThe name of the file is that of track " + own.Groups[1].Value + "." : "";
                 if ((there || other != "") && Ask.Show(string.Format("{0} track {1} {2} this file?\r\n\r\n{3}{4}{5}", there ? "Replace" : "Add", name, there ? "of this dump with" : "to this dump from", input, other,
                     there ? "\r\n\r\nThe present track is kept in an \"imported\" folder of the dump." : ""), Text, MessageBoxButtons.YesNo, other != "" ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
-                string target = there ? tracks[key] : null;
-                foreach (string f in tracks.Values) if (target == null) target = Path.Combine(folder, Path.GetFileName(f).Substring(0, Path.GetFileName(f).Length - "00.0.raw".Length) + name + ".raw");
+                string target = there ? tracks[key] : NewTrack(folder, tracks, key);
                 string saved = "", problem = ""; DiskSource disk = null; Volume v = null;
                 bool source = sourceIsDump && !FromDrive;
                 SetStatus("Importing the track...");
@@ -1561,7 +1574,7 @@ namespace KryoFluxGui
             foreach (Control c in lockable) c.Enabled = !b;
             stopButton.Enabled = b && dtcRunning;
             protectionButton.Enabled = !b && dumpFolder != "";
-            if (!b) rereadButton.Enabled = dumpFolder != "" && (!IsTemporary(dumpFolder) || dumpFolder == packedFolder) && map.Doubtful().Count > 0;
+            if (!b) rereadButton.Enabled = dumpFolder != "" && CanChangeDump && map.Doubtful().Count > 0;
             if (!FromDrive) foreach (Control c in driveOnly) c.Enabled = false;
             Conversion to = readTarget.SelectedItem as Conversion;
             if (ReadTarget != "image") foreach (Control c in imageOnly) c.Enabled = false;
@@ -2491,13 +2504,13 @@ namespace KryoFluxGui
             return Path.Combine(folder, name + "-" + n);
         }
 
-        void StartReread()
+        /// <summary>Reads these tracks again, with both sides of each cylinder unless a single track was chosen.</summary>
+        void StartReread(List<int> keys, bool single)
         {
             Guard(delegate
             {
-                List<int> keys = map.Doubtful();
                 if (keys.Count == 0 || dumpFolder == "") return;
-                if (Ask.Show(string.Format("Is the same disk in drive {0}?\r\n\r\n{1}\r\n\r\nTracks to re-read: {2}", Drives[DriveIndex], ShownName(dumpFolder), keys.Count),
+                if (Ask.Show(string.Format("Is the same disk in drive {0}?\r\n\r\n{1}\r\n\r\nTracks to re-read: {2}", Drives[DriveIndex], ShownName(dumpFolder), single ? TrackName(keys[0]) : keys.Count.ToString()),
                     Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 // Runs of consecutive tracks, both sides together.
                 List<int[]> ranges = new List<int[]>();
@@ -2509,21 +2522,22 @@ namespace KryoFluxGui
                 string folder = dumpFolder, temp = NewSubfolder(folder, "reread");
                 Directory.CreateDirectory(temp);
                 log.Length = 0; logPath = Path.Combine(temp, "reread.log");
-                RereadNext(folder, temp, ranges, 0);
+                RereadNext(folder, temp, ranges, 0, single ? keys[0] : -1);
             });
         }
 
-        void RereadNext(string folder, string temp, List<int[]> ranges, int i)
+        /// <summary>only: the single track that was chosen, or -1.</summary>
+        void RereadNext(string folder, string temp, List<int[]> ranges, int i, int only)
         {
-            if (i == ranges.Count || stopping || outputFailed && i > 0) { SaveLog(); MergeReread(folder, temp); return; }
+            if (i == ranges.Count || stopping || outputFailed && i > 0) { SaveLog(); MergeReread(folder, temp, only); return; }
             Profile p = CurrentProfile();
             p.ImageType = ""; p.Start = ranges[i][0]; p.End = Reachable(DriveIndex, ranges[i][1]); p.Revolutions = (int)rereadRevs.Value;
-            if (p.Start > p.End) { RereadNext(folder, temp, ranges, i + 1); return; }
-            Guard(delegate { RunDtc(Dtc.ReadCommand(p, Path.Combine(temp, "track"), null, DriveIndex, WrittenSide(folder, 2)), null, delegate { RereadNext(folder, temp, ranges, i + 1); }); });
+            if (p.Start > p.End) { RereadNext(folder, temp, ranges, i + 1, only); return; }
+            Guard(delegate { RunDtc(Dtc.ReadCommand(p, Path.Combine(temp, "track"), null, DriveIndex, only < 0 ? WrittenSide(folder, 2) : only % 2), null, delegate { RereadNext(folder, temp, ranges, i + 1, only); }); });
         }
 
         /// <summary>Keeps the better capture of each track; the replaced one is moved aside, never deleted.</summary>
-        void MergeReread(string folder, string temp)
+        void MergeReread(string folder, string temp, int only)
         {
             int better = 0, seen = 0;
             bool stopped = stopping;
@@ -2536,7 +2550,7 @@ namespace KryoFluxGui
                 {
                     seen++;
                     TrackAnalysis a = Mfm.Analyse(FluxStream.Load(f.Value));
-                    string target = Path.Combine(folder, Path.GetFileName(f.Value));
+                    string target = NewTrack(folder, old, f.Key);
                     if (old.ContainsKey(f.Key))
                     {
                         TrackAnalysis b = Mfm.Analyse(FluxStream.Load(old[f.Key]));
@@ -2555,8 +2569,14 @@ namespace KryoFluxGui
                 if (e != null) { if (!stopped) Ring(false); Fail(e); return; }
                 LoadDump(folder, true, delegate
                 {
-                    if (!stopped) Ring(seen > 0 && saved == "" && map.Count(TrackState.Bad) == 0);
-                    SetStatus(string.Format("Re-read {0} tracks, improved {1}. ", seen, better) + Summary() + saved);
+                    if (!stopped) Ring(seen > 0 && saved == "" && (only < 0 ? map.Count(TrackState.Bad) == 0 : map.Get(only) != TrackState.Bad));
+                    string m = string.Format("Re-read {0} tracks, improved {1}. ", seen, better);
+                    if (only >= 0)
+                    {
+                        map.Select(only);
+                        m = "Track " + TrackName(only) + (seen == 0 ? " was not read. " : better == 0 ? " read again, but not better: the earlier reading stays. " : " read again: the new reading is better and was kept. ");
+                    }
+                    SetStatus(m + Summary() + saved);
                 });
             });
         }

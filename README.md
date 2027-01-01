@@ -76,6 +76,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **One track of a dump**: right-click it in the map. `Export track` saves its stream file, such as `track40.1.raw`; `Import track` puts a
   stream file in its place, or adds the track when the dump does not have it. All that the dump had of that track, earlier readings included, is moved to an
   `imported-N` folder and not used any more. A dump in an archive can only be exported from, unless it has just been read into it.
+  `Re-read track` reads only that track and side again, good or not, with the revolutions set next to `Re-read doubtful tracks`, and keeps the better
+  capture: open the dump, then choose the drive that holds the disk as the source.
 - **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD and SCL (Spectrum TR-DOS), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
   APD, BBC ADFS (`.ads`, `.adm`, `.adl`), BBC DFS (`.ssd`, `.dsd`, in single density) and Acorn Archimedes ADF through a temporary stream dump. Archimedes and Amiga ADF files are told apart by their size.
   Every write must be confirmed. Stream-based writes, which DTC cannot
