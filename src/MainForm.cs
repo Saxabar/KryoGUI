@@ -495,9 +495,35 @@ namespace KryoFluxGui
             Label note = new Label(); note.AutoSize = true; note.ForeColor = SystemColors.GrayText;
             note.Text = "Check drive finds the last track the drive can reach and measures its speed with any formatted disk. Nothing is written.\r\n\r\nRepeat it after changing a drive.";
             NoteRow(t, note);
+            associateButton = MakeButton("", delegate { Associate(); });
+            Row(t, "Disk images", Flow(associateButton), null);
+            Label types = new Label(); types.AutoSize = true; types.ForeColor = SystemColors.GrayText;
+            types.Text = "Opens disk images, RAW files, SIT and HQX archives with KryoGUI from Windows. ZIP, 7z and RAR are left alone. A type that belongs to another program stays there, and KryoGUI is added to its Open with menu.";
+            NoteRow(t, types);
+            ShowAssociations();
             Row(t, "KryoGUI", Link("https://github.com/Saxabar/KryoGUI"), null);
             Row(t, "DTC", Link("https://www.kryoflux.com/?page=download"), null);
             return Page("Settings", t);
+        }
+
+        internal Associations associations = new Associations(Application.ExecutablePath);
+        internal Button associateButton;
+
+        void ShowAssociations() { associateButton.Text = associations.Exist ? "Remove association" : "Associate disk images"; }
+
+        void Associate()
+        {
+            Guard(delegate
+            {
+                if (associations.Exist) { associations.Remove(); SetStatus("Disk images are no longer associated with KryoGUI."); }
+                else
+                {
+                    List<string> others = associations.Add();
+                    int taken = Archive.OpenTypes.Length - others.Count;
+                    SetStatus(taken + " types of files now open with KryoGUI." + (others.Count == 0 ? "" : " In Open with, because they belong to another program: " + string.Join(" ", others.ToArray())));
+                }
+            });
+            ShowAssociations();
         }
 
         /// <summary>An address that is opened in the browser of the user.</summary>
@@ -1071,7 +1097,7 @@ namespace KryoFluxGui
 
         static bool IsExpected(Exception e)
         {
-            return e is IOException || e is InvalidDataException || e is ArgumentException || e is UnauthorizedAccessException || e is NotSupportedException || e is System.ComponentModel.Win32Exception;
+            return e is IOException || e is InvalidDataException || e is ArgumentException || e is UnauthorizedAccessException || e is System.Security.SecurityException || e is NotSupportedException || e is System.ComponentModel.Win32Exception;
         }
 
         /// <summary>The work on a disk has ended, well or with problems. Not used when the user stops it: they are already at the computer.</summary>
@@ -1640,6 +1666,13 @@ namespace KryoFluxGui
         {
             if (Archive.Is(path) && File.Exists(path)) { OpenArchive(path); return; }
             OpenEntry(path);
+        }
+
+        /// <summary>Opens the source given on the command line, where a folder that ends with \ before a quote keeps the quote.</summary>
+        internal void OpenArgument(string path)
+        {
+            path = path.Split('"')[0];
+            Guard(delegate { path = Path.GetFullPath(path); OpenSource(path); });
         }
 
         /// <summary>Opens the same file again: the preset and the list of the files may belong to another disk now.</summary>

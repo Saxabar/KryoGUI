@@ -27,6 +27,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   dump or a disk image; the last two can also be in an archive. Opening a file tells its format, chooses its preset and lists
   its files. From a drive the program reads or formats, from a dump it creates images or writes a disk, from an image it writes
   or converts. The drive to write to is always chosen by hand in the Write page, and no preset selects it.
+  The source can also be given on the command line, `KryoGUI.exe "C:\disks\game.adf"`: an image, an archive, a `.raw` file or the
+  folder of a dump. This also works by dropping a file on the icon of the program, or with Windows' *Open with*.
 - **Read**: stream files plus an optional image. Existing dumps are never overwritten. DTC adds `_s0` or `_s1` to the name of
   single sided images. To re-read the doubtful tracks of a dump, open it and then choose the drive that holds the disk. This
   is not possible for a dump in an archive.
@@ -40,6 +42,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   copy of the settings file is made (`KryoGUI.ini.bak`).
 - **Drive type** (in the Write page): once chosen for a drive it is remembered. Before that, it follows the preset.
 - **Settings**: the path of `DTC.exe` and the check of the drives. The page opens by itself when DTC is not found.
+  *Associate disk images* opens them with KryoGUI from Windows, for the current user, together with RAW files (the whole dump is opened), SIT and HQX;
+  ZIP, 7z and RAR are left out. A type that belongs to another program stays there, and KryoGUI is added to its *Open with* menu. The same button removes everything.
 - **Check drive** (in the Settings page, with its own choice of the drive): finds the last track the drive can reach (`dtc -c2`) and measures its speed with any
   formatted disk (`dtc -c3`); nothing is written. The last track is remembered for each drive, and from then on no reading or
   writing goes past it: before a write, the confirmation tells when tracks are left out. Repeat it after changing a drive.

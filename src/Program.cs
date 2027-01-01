@@ -9,7 +9,7 @@ namespace KryoFluxGui
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -20,7 +20,10 @@ namespace KryoFluxGui
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             Settings s = new Settings(file);
-            Application.Run(new MainForm(s));
+            MainForm form = new MainForm(s);
+            // KryoGUI.exe <image, archive or folder of a dump>: also what Windows does with a file dropped on the program.
+            if (args.Length > 0) form.Shown += delegate { form.OpenArgument(args[0]); };
+            Application.Run(form);
         }
     }
 }
