@@ -62,11 +62,13 @@ namespace KryoFluxGui
         internal ComboBox sourceBox, entryBox, presetBox, checkedDrive, imageType, sectorSize, sectorCount, trackStep, rpm, sideBox, readDensity, writeDrive, writeDensity, writeSide, driveKind, readTarget;
         internal NumericUpDown startTrack, endTrack, revolutions, rereadRevs, writeStart, writeEnd;
         internal CheckBox verify, compareAfter;
-        internal Button readButton, analyzeButton, protectionButton, checkButton, rereadButton, stopButton, simulateButton, writeButton, formatButton, extractButton, extractAllButton;
+        internal Button readButton, analyzeButton, protectionButton, checkButton, rereadButton, stopButton, simulateButton, writeButton, formatButton, extractButton, extractAllButton, addButton, deleteButton;
         internal TextBox logBox;
         internal TrackMap map;
         internal TabControl tabs;
-        internal ListView fileList;
+        internal FileListView fileList;
+        internal TextBox labelBox;
+        internal Button labelButton, newImageButton, saveImageButton, saveListButton;
         internal Label filesInfo, readNote, sourceFormat, imageNote, driveNote;
         DiskSource filesDisk;          // disk shown in the Files page
         Volume volume;
@@ -228,6 +230,12 @@ namespace KryoFluxGui
         {
             Button b = new Button(); b.Text = text; b.AutoSize = true; b.Padding = new Padding(6, 1, 6, 1); b.Click += click;
             return b;
+        }
+
+        /// <summary>Buttons no wider than their text, for a row that holds many.</summary>
+        static void Narrow(params Button[] buttons)
+        {
+            foreach (Button b in buttons) { b.AutoSizeMode = AutoSizeMode.GrowAndShrink; b.Padding = new Padding(2, 1, 2, 1); }
         }
 
         ComboBox Combo(TableLayoutPanel t, string label, params string[] items)
@@ -552,26 +560,57 @@ namespace KryoFluxGui
             TableLayoutPanel t = Grid();
             extractButton = MakeButton("Extract selected...", delegate { ExtractFiles(false); });
             extractAllButton = MakeButton("Extract all...", delegate { ExtractFiles(true); });
-            Row(t, "", Flow(extractButton, extractAllButton), null);
+            addButton = MakeButton("Add files...", delegate { AddFiles(); });
+            deleteButton = MakeButton("Delete...", delegate { DeleteFiles(); });
+            Narrow(extractButton, extractAllButton, addButton, deleteButton);
+            Row(t, "", Flow(extractButton, extractAllButton, addButton, deleteButton), null);
             filesInfo = new Label(); filesInfo.AutoSize = true; filesInfo.ForeColor = SystemColors.GrayText;
-            filesInfo.Text = "Shows the files of the source: at once for an image or a dump, after Analyze for a floppy. Select files to see their tracks in the map, right-click one to open it.";
             NoteRow(t, filesInfo);
-            lockable.Add(extractButton); lockable.Add(extractAllButton);
-            fileList = new ListView(); fileList.Dock = DockStyle.Fill; fileList.View = View.Details; fileList.FullRowSelect = true; fileList.HideSelection = false;
-            fileList.Columns.Add("Name", 170); fileList.Columns.Add("Size", 70, HorizontalAlignment.Right); fileList.Columns.Add("Date", 110);
-            fileList.SizeChanged += delegate { fileList.Columns[0].Width = Math.Max(120, fileList.ClientSize.Width - fileList.Columns[1].Width - fileList.Columns[2].Width - 4); };
+            labelBox = new TextBox(); labelBox.Width = 88; labelBox.MaxLength = 11; labelBox.Margin = new Padding(3, 4, 3, 3);
+            labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangeLabel(); } };
+            labelButton = MakeButton("Set", delegate { ChangeLabel(); });
+            newImageButton = MakeButton("New image...", delegate { NewImage(); });
+            saveImageButton = MakeButton("", delegate { Guard(delegate { if (SaveImage()) OpenImage(savedAs); }); });
+            using (Icon small = new Icon(Icon, 16, 16)) saveImageButton.Image = small.ToBitmap();
+            new ToolTip().SetToolTip(saveImageButton, "Saves the changes made to the image");
+            saveListButton = MakeButton("Save list...", delegate { SaveList(); });
+            Narrow(labelButton, newImageButton, saveImageButton, saveListButton);
+            Row(t, "", Flow(Text2("Label"), labelBox, labelButton, newImageButton, saveImageButton, saveListButton), null);
+            lockable.Add(labelBox); lockable.Add(labelButton); lockable.Add(newImageButton); lockable.Add(saveImageButton); lockable.Add(saveListButton);
+            lockable.Add(extractButton); lockable.Add(extractAllButton); lockable.Add(addButton); lockable.Add(deleteButton);
+            fileList = new FileListView();
             // The event comes once for each file, also when many are selected together.
             fileList.SelectedIndexChanged += delegate { if (!locating) { locating = true; BeginInvoke((MethodInvoker)LocateFiles); } };
             ContextMenuStrip menu = new ContextMenuStrip();
             ToolStripItem text = menu.Items.Add("Open as text", null, delegate { OpenListed(false); }), hex = menu.Items.Add("Open as hexadecimal", null, delegate { OpenListed(true); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Extract selected...", null, delegate { ExtractFiles(false); });
+            ToolStripItem extract = menu.Items.Add("Extract selected...", null, delegate { ExtractFiles(false); });
+            menu.Items.Add(new ToolStripSeparator());
+            ToolStripItem add = menu.Items.Add("Add files...", null, delegate { AddFiles(); }), folder = menu.Items.Add("New folder...", null, delegate { NewFolder(); });
+            ToolStripItem rename = menu.Items.Add("Rename...", null, delegate { RenameFile(); }), delete = menu.Items.Add("Delete...", null, delegate { DeleteFiles(); });
+            ToolStripItem properties = menu.Items.Add("Date and attributes...", null, delegate { ChangeProperties(); });
             menu.Opening += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
-                e.Cancel = busy || fileList.SelectedItems.Count == 0;
-                text.Enabled = hex.Enabled = fileList.SelectedItems.Count == 1;
+                int chosen = fileList.SelectedItems.Count;
+                e.Cancel = busy || chosen == 0 && !CanEdit;
+                text.Enabled = hex.Enabled = chosen == 1 && fileList.SelectedItems[0].Tag is DiskFile;
+                extract.Enabled = chosen > 0;
+                add.Enabled = folder.Enabled = CanEdit;
+                add.Text = SelectedFolder == "" ? "Add files..." : "Add files to " + SelectedFolder + "...";
+                folder.Text = SelectedFolder == "" ? "New folder..." : "New folder in " + SelectedFolder + "...";
+                rename.Enabled = CanEdit && chosen == 1; delete.Enabled = properties.Enabled = CanEdit && chosen > 0;
             };
             fileList.ContextMenuStrip = menu;
+            fileList.AllowDrop = true;
+            fileList.DragOver += delegate(object s, DragEventArgs e) { e.Effect = !busy && CanEdit && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+            fileList.DragDrop += delegate(object s, DragEventArgs e)
+            {
+                Point at = fileList.PointToClient(new Point(e.X, e.Y));
+                ListViewItem over = fileList.GetItemAt(at.X, at.Y);
+                string[] dropped = e.Data.GetData(DataFormats.FileDrop) as string[], into = new string[] { over == null ? "" : over.Tag as string ?? "" };
+                // The program the files come from waits until this event ends.
+                if (dropped != null) BeginInvoke((MethodInvoker)delegate { AddPaths(dropped, into[0]); });
+            };
             TabPage p = Page("Files", t);
             p.Controls.Add(fileList); fileList.BringToFront();
             return p;
@@ -591,7 +630,7 @@ namespace KryoFluxGui
         /// <summary>Shows in the Files page what OpenVolume found. Returns what to add to the status line.</summary>
         string ShowVolume(string path, DiskSource disk, Volume v, string problem)
         {
-            fileList.Items.Clear(); volume = v; filesDisk = v == null ? null : disk; LocateFiles();
+            fileList.Items.Clear(); labelBox.Text = ""; volume = v; filesDisk = v == null ? null : disk; LocateFiles();
             if (v == null) { filesInfo.Text = path + "\r\n" + problem; return ""; }
             ShowFiles();
             return string.Format(" - {0} listed in the Files page.", v.Files.Count == 1 ? "1 file" : v.Files.Count + " files");
@@ -619,16 +658,40 @@ namespace KryoFluxGui
             });
         }
 
+        void ShowFolder(string path)
+        {
+            KeyValuePair<DateTime?, int> info = ((FatVolume)volume).FolderInfo[path];
+            fileList.AddRow(path, path + "\\", "folder", info.Key, info.Value);
+        }
+
+        /// <summary>The files of the list, or the selected ones with those of the selected folders.</summary>
+        List<DiskFile> Listed(bool all)
+        {
+            List<DiskFile> l = new List<DiskFile>();
+            List<string> folders = new List<string>();
+            if (!all) foreach (ListViewItem i in fileList.SelectedItems) if (i.Tag is string) folders.Add((string)i.Tag + "\\");
+            foreach (ListViewItem i in fileList.Items)
+            {
+                DiskFile f = i.Tag as DiskFile;
+                if (f != null && (all || i.Selected || folders.Exists(delegate(string p) { return f.Path.StartsWith(p, StringComparison.OrdinalIgnoreCase); }))) l.Add(f);
+            }
+            return l;
+        }
+
         void ShowFiles()
         {
             fileList.BeginUpdate();
+            List<string> folders = volume is FatVolume ? new List<string>(volume.Folders) : new List<string>();
+            folders.Sort(StringComparer.OrdinalIgnoreCase);
+            int next = 0;
             foreach (DiskFile f in volume.Files)
             {
-                ListViewItem i = new ListViewItem(new string[] { f.Path, f.Size.ToString("N0"), f.Time == null ? "" : f.Time.Value.ToString("yyyy-MM-dd HH:mm") });
-                i.Tag = f;
-                fileList.Items.Add(i);
+                for (; next < folders.Count && string.Compare(folders[next] + "\\", f.Path, StringComparison.OrdinalIgnoreCase) < 0; next++) ShowFolder(folders[next]);
+                fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, f.Attributes);
             }
-            fileList.EndUpdate();
+            while (next < folders.Count) ShowFolder(folders[next++]);
+            fileList.EndUpdate(); fileList.FitName();
+            labelBox.Text = volume.Label;
             string s = string.Format("{0}K {4}disk{1}, {2} files, {3:N0} bytes free.", volume.KBytes, volume.Label == "" ? "" : " \"" + volume.Label + "\"", volume.Files.Count, volume.FreeBytes, volume.Kind == "" ? "" : volume.Kind + " ");
             if (volume.DamagedFolders > 0) s += " Some folders are damaged: files may be missing from the list.";
             if (volume.TableDamaged) s += " The file table is damaged: some files may be incomplete.";
@@ -707,8 +770,7 @@ namespace KryoFluxGui
         void LocateFiles()
         {
             locating = false;
-            List<DiskFile> chosen = new List<DiskFile>();
-            foreach (ListViewItem i in fileList.SelectedItems) chosen.Add((DiskFile)i.Tag);
+            List<DiskFile> chosen = Listed(false);
             if (chosen.Count == 0 && located.Count == 0 || chosen.Count > 0 && (busy || volume == null)) return;
             located = chosen.Count == 0 ? new Dictionary<int, SortedDictionary<int, KeyValuePair<int, int>>>() : volume.Locate(filesDisk, chosen);
             map.Marked = located.Keys;
@@ -728,7 +790,7 @@ namespace KryoFluxGui
         {
             Guard(delegate
             {
-                if (volume == null || fileList.SelectedItems.Count != 1) throw new ArgumentException("Select the file to open.");
+                if (volume == null || fileList.SelectedItems.Count != 1 || !(fileList.SelectedItems[0].Tag is DiskFile)) throw new ArgumentException("Select the file to open.");
                 DiskFile f = (DiskFile)fileList.SelectedItems[0].Tag;
                 Volume v = volume; byte[] b = null;
                 ReadListed(delegate { b = v.ReadFile(f); }, delegate
@@ -747,8 +809,7 @@ namespace KryoFluxGui
             Guard(delegate
             {
                 if (volume == null) throw new ArgumentException("List the files of a disk first.");
-                List<DiskFile> chosen = new List<DiskFile>();
-                foreach (ListViewItem i in fileList.Items) if (all || i.Selected) chosen.Add((DiskFile)i.Tag);
+                List<DiskFile> chosen = Listed(all);
                 if (chosen.Count == 0) throw new ArgumentException(all ? "This disk has no files." : "Select the files to extract.");
                 string target = AskFolder(extractFolder != "" ? extractFolder : readFolder.Text);
                 if (target == null) return;
@@ -760,6 +821,278 @@ namespace KryoFluxGui
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 Volume v = volume;
                 ReadListed(delegate { foreach (DiskFile f in chosen) v.ReadFile(f); }, delegate { SaveFiles(v, targets, target); });
+            });
+        }
+
+        // ---- Changes to the files of an image ----
+
+        // Changes are made to a temporary copy, which is the source until the user saves it.
+        string workFile = "", workName = "";    // that copy, empty when everything is saved, and the image it stands for
+        string savedAs = "";                    // where the user has saved last: the same image goes there again without asking
+        string editNote = "";                   // what to tell when the changed image is open
+
+        bool CanEdit { get { return FromImage && volume is FatVolume; } }
+
+        /// <summary>The only folder selected in the list, "" for the main one.</summary>
+        string SelectedFolder { get { return fileList.SelectedItems.Count == 1 ? fileList.SelectedItems[0].Tag as string ?? "" : ""; } }
+
+        internal Func<string, string[]> AskFiles = delegate(string title)
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = title; d.Multiselect = true; d.Filter = "All files|*.*";
+                return d.ShowDialog(Form.ActiveForm) == DialogResult.OK ? d.FileNames : null;
+            }
+        };
+
+        internal Func<string, string, string> AskName = delegate(string title, string now)
+        {
+            using (Form d = new Form())
+            {
+                TextBox name = new TextBox(); name.Text = now; name.SetBounds(12, 14, 300, 23);
+                Button ok = new Button(), cancel = new Button();
+                ok.Text = "OK"; ok.DialogResult = DialogResult.OK; ok.SetBounds(146, 48, 80, 26);
+                cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel; cancel.SetBounds(232, 48, 80, 26);
+                d.Controls.AddRange(new Control[] { name, ok, cancel });
+                d.Text = title; d.AcceptButton = ok; d.CancelButton = cancel; d.ClientSize = new Size(324, 86);
+                d.FormBorderStyle = FormBorderStyle.FixedDialog; d.MaximizeBox = d.MinimizeBox = d.ShowInTaskbar = false; d.StartPosition = FormStartPosition.CenterParent;
+                return d.ShowDialog(Form.ActiveForm) == DialogResult.OK && name.Text.Trim() != "" ? name.Text.Trim() : null;
+            }
+        };
+
+        /// <summary>Changes the source image, in its temporary copy.</summary>
+        void Edit(Action<FatEditor> change, string note)
+        {
+            if (!CanEdit) throw new ArgumentException("Open a PC, Atari ST, MSX, PC-98, FM Towns or X68000 image first.");
+            string source = sourceFile, work = source == workFile ? source : Path.Combine(TempFiles.NewFolder("edit"), Path.GetFileName(source));
+            SetStatus("Changing the image...");
+            List<string> renamed = null;
+            Background(delegate
+            {
+                FatEditor e = FatEditor.Open(source);
+                change(e);
+                Directory.CreateDirectory(Path.GetDirectoryName(work));
+                e.Save(work);
+                renamed = e.Renamed;
+            }, delegate(Exception e)
+            {
+                if (e != null) { Fail(e); return; }
+                SetBusy(false);
+                if (source != work) workName = Path.Combine(OutputFolder(source), Path.GetFileName(source));
+                workFile = work;
+                foreach (string r in renamed) Log("Name changed for this disk: " + r);
+                editNote = note + " Not saved yet." + (renamed.Count > 0 ? string.Format(" Names changed for this disk: {0}, see the log.", renamed.Count) : "");
+                OpenImage(work);
+            });
+        }
+
+        /// <summary>Saves the changed image. The first time the user chooses where. Returns false when the user gives up.</summary>
+        bool SaveImage()
+        {
+            if (workFile == "") throw new ArgumentException("There are no changes to save.");
+            string output = savedAs;
+            if (output == "" || !string.Equals(output, workName, StringComparison.OrdinalIgnoreCase))
+            {
+                string ext = Path.GetExtension(workName), own = (ext == "" ? "Image" : ext.TrimStart('.').ToUpperInvariant()) + "|*" + (ext == "" ? ".*" : ext);
+                // The name of an original is not proposed: the user has to choose it.
+                output = AskSave(ext == ".st" ? own + "|IMG|*.img" : own, Path.Combine(Path.GetDirectoryName(workName), Path.GetFileNameWithoutExtension(workName) + (File.Exists(workName) ? " edited" : "") + ext));
+                if (output == null) return false;
+            }
+            FatEditor.Write(output, File.ReadAllBytes(workFile));
+            savedAs = workName = output;
+            editNote = "Image saved: " + output;
+            return true;
+        }
+
+        /// <summary>Before the changed image is left: asks whether to save it. Returns false when the user wants to stay.</summary>
+        bool LeaveImage()
+        {
+            if (workFile == "") return true;
+            DialogResult r = Ask.Show("Save the changes to " + Path.GetFileName(workName) + "?", Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (r != DialogResult.Yes) return r == DialogResult.No;
+            bool saved = false;
+            Guard(delegate { saved = SaveImage(); if (saved) { Log(editNote); editNote = ""; } });
+            return saved;
+        }
+
+        void AddFiles()
+        {
+            Guard(delegate
+            {
+                string folder = SelectedFolder;
+                string[] files = AskFiles(folder == "" ? "Files to add to the disk" : "Files to add to " + folder);
+                if (files != null) AddPaths(files, folder);
+            });
+        }
+
+        /// <summary>Adds files, and folders with all they hold.</summary>
+        internal void AddPaths(string[] paths, string folder)
+        {
+            Guard(delegate
+            {
+                if (!CanEdit) throw new ArgumentException("Open a PC, Atari ST, MSX, PC-98, FM Towns or X68000 image first.");
+                // Whole paths of Windows, each with its folder from the one that was chosen.
+                List<KeyValuePair<string, string>> files = new List<KeyValuePair<string, string>>();
+                List<string> folders = new List<string>();
+                Dictionary<string, DateTime> dates = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+                long size = 0, room = (long)volume.KBytes * 1024;
+                foreach (string p in paths)
+                {
+                    if (!Directory.Exists(p)) { files.Add(new KeyValuePair<string, string>(p, "")); size += new FileInfo(p).Length; continue; }
+                    Stack<string> left = new Stack<string>(); left.Push(p.TrimEnd('\\'));
+                    string root = Path.GetDirectoryName(p.TrimEnd('\\'));
+                    if (root == null) throw new ArgumentException("A whole drive cannot be added.");
+                    while (left.Count > 0 && size <= room)
+                    {
+                        string d = left.Pop(), inside = d.Substring(root.Length).TrimStart('\\');
+                        folders.Add(inside); dates[inside] = Directory.GetLastWriteTime(d);
+                        foreach (string f in Directory.GetFiles(d)) { files.Add(new KeyValuePair<string, string>(f, inside)); size += new FileInfo(f).Length; }
+                        foreach (string f in Directory.GetDirectories(d)) left.Push(f);
+                        if (folders.Count > 2000) throw new IOException("There are too many folders for a floppy.");
+                    }
+                }
+                if (size > room) throw new IOException(string.Format("These files are larger than the whole disk, which holds {0}K.", volume.KBytes));
+                FatEditor now = FatEditor.Open(sourceFile);
+                List<string> there = new List<string>();
+                foreach (KeyValuePair<string, string> f in files)
+                {
+                    // Only names that the disk already has: the other folders are still to be made.
+                    string into = folder;
+                    foreach (string part in f.Value.Split('\\')) if (part != "" && into != null) into = now.Existing(into, part);
+                    string old = into == null ? null : now.Existing(into, Path.GetFileName(f.Key));
+                    if (old != null) there.Add(old);
+                }
+                if (there.Count > 0 && Ask.Show(string.Format("Files that are already on the disk: {0}, for example:\r\n\r\n{1}\r\n\r\nReplace them?", there.Count, there[0]),
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                Edit(delegate(FatEditor e)
+                {
+                    Dictionary<string, string> made = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    made[""] = folder;
+                    foreach (string d in folders) made[d] = e.AddFolder(made[Path.GetDirectoryName(d)], Path.GetFileName(d), dates[d]);
+                    foreach (KeyValuePair<string, string> f in files) e.Add(made[f.Value], Path.GetFileName(f.Key), File.ReadAllBytes(f.Key), File.GetLastWriteTime(f.Key));
+                }, (files.Count == 1 ? "1 file" : files.Count + " files") + (folders.Count > 0 ? " and " + (folders.Count == 1 ? "1 folder" : folders.Count + " folders") : "") + " added.");
+            });
+        }
+
+        void NewFolder()
+        {
+            Guard(delegate
+            {
+                string into = SelectedFolder, name = AskName("New folder", "");
+                if (name == null) return;
+                if (FatEditor.Open(sourceFile).Existing(into, name) != null) throw new IOException("This name is already used: " + name);
+                Edit(delegate(FatEditor e) { e.AddFolder(into, name, DateTime.Now); }, "Folder created.");
+            });
+        }
+
+        void RenameFile()
+        {
+            Guard(delegate
+            {
+                if (fileList.SelectedItems.Count != 1) throw new ArgumentException("Select the file to rename.");
+                object tag = fileList.SelectedItems[0].Tag;
+                string path = tag as string ?? ((DiskFile)tag).Path, name = AskName("Rename " + path, path.Substring(path.LastIndexOf('\\') + 1));
+                if (name != null) Edit(delegate(FatEditor e) { e.Rename(path, name); }, path + " renamed.");
+            });
+        }
+
+        void ChangeLabel()
+        {
+            Guard(delegate
+            {
+                string label = labelBox.Text.Trim();
+                if (CanEdit && label == volume.Label) { SetStatus("The disk already has this label."); return; }
+                Edit(delegate(FatEditor e) { e.SetLabel(label); }, label == "" ? "Label removed." : "Label changed.");
+            });
+        }
+
+        /// <summary>Creates the image of an empty disk in the format of the preset.</summary>
+        void NewImage()
+        {
+            Guard(delegate
+            {
+                DiskFormat f = PresetFormat;
+                if (f == null) throw new ArgumentException("Choose a preset with a disk format.");
+                if (!LeaveImage()) return;
+                string ext = f.Name.StartsWith("Atari") ? ".st" : f.Extension, work = Path.Combine(TempFiles.NewFolder("edit"), "New disk" + ext);
+                string folder = sourceFile == "" || sourceIsDump ? readFolder.Text : OutputFolder(sourceFile);
+                Directory.CreateDirectory(Path.GetDirectoryName(work));
+                File.WriteAllBytes(work, f.Create(DateTime.Now, Environment.TickCount));
+                workFile = work; workName = NewName(folder, "New disk", ext); savedAs = "";
+                editNote = "Empty " + f.Name + " image created. Not saved yet.";
+                OpenImage(work);
+            });
+        }
+
+        /// <summary>A name that no file has yet.</summary>
+        static string NewName(string folder, string name, string ext)
+        {
+            string path = Path.Combine(folder, name + ext);
+            for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, name + " " + n + ext);
+            return path;
+        }
+
+        /// <summary>Saves the list of the files as a text, with all the columns.</summary>
+        void SaveList()
+        {
+            Guard(delegate
+            {
+                if (volume == null) throw new ArgumentException("List the files of a disk first.");
+                string near = sourceFile == "" || FromDrive ? Path.Combine(readFolder.Text, "disk") : sourceIsDump ? sourceFile : Path.Combine(OutputFolder(sourceFile), Path.GetFileNameWithoutExtension(sourceFile == workFile ? workName : sourceFile));
+                if (IsTemporary(near)) near = Path.Combine(readFolder.Text, Path.GetFileName(near));
+                string output = AskSave("Text|*.txt", near + ".txt");
+                if (output == null) return;
+                int longest = 20;
+                foreach (ListViewItem i in fileList.Items) longest = Math.Max(longest, i.Text.Length);
+                List<string> l = new List<string>(filesInfo.Text.Replace("\r\n", "\n").Split('\n'));
+                l.Add(""); l.Add("Name".PadRight(longest) + "Size".PadLeft(12) + "  " + "Date".PadRight(16) + "  Attributes");
+                foreach (ListViewItem i in fileList.Items)
+                {
+                    string[] all = (string[])i.SubItems[0].Tag;
+                    l.Add((all[0].PadRight(longest) + all[1].PadLeft(12) + "  " + all[2].PadRight(16) + "  " + all[3]).TrimEnd());
+                }
+                File.WriteAllLines(output, l.ToArray(), System.Text.Encoding.UTF8);
+                SetStatus("List saved: " + output);
+            });
+        }
+
+        void ChangeProperties()
+        {
+            Guard(delegate
+            {
+                List<string> paths = new List<string>();
+                int all = 0xFF, any = 0; DateTime? time = null;
+                foreach (ListViewItem i in fileList.SelectedItems)
+                {
+                    DiskFile f = i.Tag as DiskFile;
+                    KeyValuePair<DateTime?, int> now = f != null ? new KeyValuePair<DateTime?, int>(f.Time, f.Attributes) : ((FatVolume)volume).FolderInfo[(string)i.Tag];
+                    paths.Add(f != null ? f.Path : (string)i.Tag);
+                    all &= now.Value; any |= now.Value;
+                    if (time == null) time = now.Key;
+                }
+                if (paths.Count == 0) throw new ArgumentException("Select the files to change.");
+                PropertiesForm.Change c = AskProperties(paths.Count == 1 ? paths[0] : paths.Count + " items", all, any, time);
+                if (c == null || c.Mask == 0 && c.Time == null) return;
+                Edit(delegate(FatEditor e) { foreach (string p in paths) e.SetProperties(p, c.Mask, c.Attributes, c.Time); }, (paths.Count == 1 ? paths[0] : paths.Count + " items") + " changed.");
+            });
+        }
+
+        internal Func<string, int, int, DateTime?, PropertiesForm.Change> AskProperties = PropertiesForm.Ask;
+
+        void DeleteFiles()
+        {
+            Guard(delegate
+            {
+                List<string> chosen = new List<string>();
+                foreach (ListViewItem i in fileList.SelectedItems) chosen.Add(i.Tag as string ?? ((DiskFile)i.Tag).Path);
+                if (chosen.Count == 0) throw new ArgumentException("Select the files to delete.");
+                // What is in a folder goes with it.
+                List<string> folders = chosen.FindAll(delegate(string p) { return volume.Folders.Contains(p); });
+                chosen.RemoveAll(delegate(string p) { return folders.Exists(delegate(string d) { return p.StartsWith(d + "\\", StringComparison.OrdinalIgnoreCase); }); });
+                int count = Listed(false).Count;
+                if (Ask.Show(string.Format("Delete from the image: {0}{1}?", chosen.Count == 1 ? chosen[0] : chosen.Count + " items", folders.Count > 0 ? ", with all the files in the folders (" + count + ")" : ""),
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                Edit(delegate(FatEditor e) { foreach (string p in chosen) e.Delete(p); }, (count == 1 ? "1 file" : count + " files") + " deleted.");
             });
         }
 
@@ -806,8 +1139,8 @@ namespace KryoFluxGui
                 List<string> bad = new List<string>();
                 foreach (ListViewItem i in fileList.Items)
                 {
-                    DiskFile f = (DiskFile)i.Tag;
-                    if (!targets.ContainsKey(f)) continue;
+                    DiskFile f = i.Tag as DiskFile;
+                    if (f == null || !targets.ContainsKey(f)) continue;
                     i.ForeColor = f.Damaged ? Color.Firebrick : fileList.ForeColor;
                     if (f.Damaged) { bad.Add(f.Path + ": " + f.Problem); Log(f.Path + ": " + f.Problem); }
                 }
@@ -828,6 +1161,7 @@ namespace KryoFluxGui
             readFolder.Text = settings["folder"] != "" ? settings["folder"] : Path.Combine(appFolder, "images");
             if (Array.IndexOf(new string[] { "raw", "hfe", "hfe3", "apd", "d88", "imd", "duf" }, settings["destination"]) >= 0) wantedTarget = settings["destination"];
             saveLog.Checked = settings["savelog"] != "0"; sound.Checked = settings["sound"] != "0"; pack7z.Checked = settings["pack"] == "1";
+            fileList.Arrange(settings["columns"]);
             FillPresets(settings["profile"] == "RAW only (any disk)" ? "Unknown disk" : settings["profile"] == "PC-98 / FM Towns 1.2M" ? "PC-98 1.2M" : settings["profile"]);
             int k;
             if (int.TryParse(settings["drive"], out k) && k >= 0 && k < 2) sourceBox.SelectedIndex = k;
@@ -852,7 +1186,7 @@ namespace KryoFluxGui
             settings["dtc"] = dtcPath.Text; settings["folder"] = readFolder.Text;
             settings["drive"] = DriveIndex.ToString(); settings["destination"] = wantedTarget;
             settings["savelog"] = saveLog.Checked ? "1" : "0"; settings["sound"] = sound.Checked ? "1" : "0"; settings["pack"] = pack7z.Checked ? "1" : "0";
-            settings["profile"] = presetBox.Text;
+            settings["profile"] = presetBox.Text; settings["columns"] = fileList.Arrangement;
             settings["revolutions"] = revolutions.Value.ToString(); settings["rereadrevs"] = rereadRevs.Value.ToString();
             settings["verify"] = verify.Checked ? "1" : "0"; settings["compare"] = compareAfter.Checked ? "1" : "0";
             Size size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
@@ -1135,6 +1469,10 @@ namespace KryoFluxGui
             if (file != null) foreach (Control c in diskOnly) c.Enabled = false;
             if (FromDrive) simulateButton.Enabled = writeButton.Enabled = false; // only a new format can be written
             if (PresetFormat == null) formatButton.Enabled = false;
+            if (!CanEdit) addButton.Enabled = deleteButton.Enabled = labelBox.Enabled = labelButton.Enabled = false;
+            if (workFile == "") saveImageButton.Enabled = false;
+            if (volume == null) saveListButton.Enabled = false;
+            if (PresetFormat == null) newImageButton.Enabled = false;
             if (file != null && file.Target != "raw") driveKind.Enabled = false; // only stream files depend on the drive
             writeButton.Text = file == null ? "Write disk..." : file.Target == "raw" ? "Create RAW" : "Convert...";
             imageNote.Text = file != null ? file.Note : FromDrive ? "The source is a drive, so only Format disk can be used. To write a disk, open an image or a RAW dump as the source." : "";
@@ -1267,6 +1605,7 @@ namespace KryoFluxGui
         /// <summary>The log of a written disk goes with its image, or in the folder of the dump or next to the archive it comes from.</summary>
         string WriteLogPath(string source)
         {
+            if (workFile != "" && source == workFile) source = workName;
             bool raw = Path.GetExtension(source).ToLowerInvariant() == ".raw";
             string folder = Path.GetDirectoryName(source), name = raw ? Path.GetFileName(folder) : Path.GetFileName(source);
             if (FromArchive(source)) folder = Path.GetDirectoryName(openedArchive);
@@ -1458,7 +1797,7 @@ namespace KryoFluxGui
                 string folder = TempFiles.NewFolder("analyze");
                 Directory.CreateDirectory(folder);
                 map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear();
-                filesDisk = null; volume = null; fileList.Items.Clear(); LocateFiles(); filesInfo.Text = sourceFormat.Text = "";
+                filesDisk = null; volume = null; fileList.Items.Clear(); labelBox.Text = ""; LocateFiles(); filesInfo.Text = sourceFormat.Text = "";
                 filesDrive = DriveIndex;
                 Analyze(folder, new List<int>(), new int[] { 0, 0 });
             });
@@ -1658,7 +1997,7 @@ namespace KryoFluxGui
             {
                 d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx|*.*|*.*";
                 // Often the disk just read is the one to open.
-                string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) ? Path.GetDirectoryName(openedArchive) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
+                string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) || sourceFile == workFile ? OutputFolder(sourceFile) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
                 if (Directory.Exists(near)) d.InitialDirectory = near;
                 if (d.ShowDialog(this) == DialogResult.OK) OpenSource(d.FileName);
             }
@@ -1667,14 +2006,16 @@ namespace KryoFluxGui
         /// <summary>Opens a dump (its folder or one of its files), an image or an archive as the source.</summary>
         internal void OpenSource(string path)
         {
+            if (!LeaveImage()) return;
             if (Archive.Is(path) && File.Exists(path)) { OpenArchive(path); return; }
             OpenEntry(path);
         }
 
-        /// <summary>Opens the source given on the command line, where a folder that ends with \ before a quote keeps the quote.</summary>
+        /// <summary>Opens the source given on the command line and shows its files. There, a folder that ends with \ before a quote keeps the quote.</summary>
         internal void OpenArgument(string path)
         {
             path = path.Split('"')[0];
+            tabs.SelectedIndex = 2; // its files are what the user wants to see
             Guard(delegate { path = Path.GetFullPath(path); OpenSource(path); });
         }
 
@@ -1702,7 +2043,7 @@ namespace KryoFluxGui
         string DumpName(string folder) { return folder == archiveFolder ? Path.GetFileNameWithoutExtension(openedArchive) : Path.GetFileName(folder); }
 
         /// <summary>A path for the user: what comes from an archive is in a temporary folder.</summary>
-        string ShownName(string path) { return packedFolder != "" && Inside(path, packedFolder) ? (packedFile + " > " + path.Substring(packedFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : FromArchive(path) ? (openedArchive + " > " + path.Substring(archiveFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : path; }
+        string ShownName(string path) { return workFile != "" && path == workFile ? workName + " (not saved)" : packedFolder != "" && Inside(path, packedFolder) ? (packedFile + " > " + path.Substring(packedFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : FromArchive(path) ? (openedArchive + " > " + path.Substring(archiveFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : path; }
 
         /// <summary>The list of what an archive holds, only when there is something to choose.</summary>
         void ShowEntries() { entryBox.Visible = !FromDrive && archiveEntries.Count > 1 && FromArchive(sourceFile); }
@@ -1746,6 +2087,8 @@ namespace KryoFluxGui
         void SetSource(string path, bool dump)
         {
             sourceFile = path; sourceIsDump = dump;
+            if (path != workFile) { if (path != savedAs) savedAs = ""; workFile = workName = ""; }
+            else if (savedAs != workName) savedAs = "";
             sourceBox.Items[FileItem] = (dump ? "RAW dump: " : "Image: ") + ShownName(path);
             if (sourceBox.SelectedIndex != FileItem) sourceBox.SelectedIndex = FileItem; else SourceChanged();
         }
@@ -1776,8 +2119,11 @@ namespace KryoFluxGui
                 if (preset != "" && (now == null || now.Name != preset && now.Base != preset)) presetBox.SelectedIndex = presetBox.FindStringExact(preset);
                 FillDestinations(targets);
                 sourceFormat.Text = text;
-                Log("Opened: " + ShownName(path)); Log(text);
+                if (editNote == "") { Log("Opened: " + ShownName(path)); Log(text); }
+                string done = editNote; editNote = "";
                 SetStatus(text + ShowVolume(ShownName(path), disk, v, problem != "" ? problem : text));
+                if (done != "") { Log(done); SetStatus(done); }
+                SetBusy(false); // now it is known whether the files can be changed
                 if (tabs.SelectedIndex == 0) tabs.SelectedIndex = 1; // there is nothing to read
             });
         }
@@ -2390,7 +2736,7 @@ namespace KryoFluxGui
             string ext = Path.GetExtension(source).ToLowerInvariant();
             if (ext == ".ipf" || ext == ".g64" || ext == ".adf" && Geometry.Archimedes(source, new FileInfo(source).Length) == null && !ImageConvert.IsBbcAdfs(source))
                 throw new NotSupportedException("Only sector images, HFE and APD files can become a RAW dump, not Amiga ADF, IPF or G64.");
-            string output = Path.Combine(OutputFolder(source), Path.GetFileNameWithoutExtension(source) + " RAW"), result = null;
+            string output = Path.Combine(OutputFolder(source), BaseName(source) + " RAW"), result = null;
             int r = DriveRpm, kind = driveKind.SelectedIndex; bool mac = MacPreset;
             Background(delegate
             {
@@ -2402,7 +2748,9 @@ namespace KryoFluxGui
         }
 
         /// <summary>What is made from an image goes next to it, or next to its archive.</summary>
-        string OutputFolder(string image) { return Path.GetDirectoryName(FromArchive(image) ? openedArchive : image); }
+        string BaseName(string image) { return Path.GetFileNameWithoutExtension(workFile != "" && image == workFile ? workName : image); }
+
+        string OutputFolder(string image) { return Path.GetDirectoryName(workFile != "" && image == workFile ? workName : FromArchive(image) ? openedArchive : image); }
 
         void ConvertImage(string source, string target)
         {
@@ -2434,7 +2782,7 @@ namespace KryoFluxGui
                 suggested = preset.EndsWith("two sides") ? "dsd" : "ssd";
                 filter = "BBC DFS " + suggested.ToUpperInvariant() + "|*." + suggested;
             }
-            string output = AskSave(filter, Path.Combine(OutputFolder(source), Path.GetFileNameWithoutExtension(source) + "." + suggested));
+            string output = AskSave(filter, Path.Combine(OutputFolder(source), BaseName(source) + "." + suggested));
             if (output == null) return;
             SetStatus("Converting...");
             Background(delegate { result = ImageConvert.Run(source, target, output); }, delegate(Exception e) { EndConvert(e, result, output); });
@@ -2449,7 +2797,7 @@ namespace KryoFluxGui
             int cylinders = size == Geometry.Pc98LongBytes ? 77 : DiskConvert.IsLongAdf(source, size) ? 80 : 0;
             string ext = Path.GetExtension(source);
             if (ext.ToLowerInvariant() == ".adm") ext = ".ads"; // only 160K are left
-            string output = AskSave("Disk image|*" + ext, Path.Combine(OutputFolder(source), Path.GetFileNameWithoutExtension(source) + (cylinders > 0 ? " " + cylinders : " trimmed") + ext));
+            string output = AskSave("Disk image|*" + ext, Path.Combine(OutputFolder(source), BaseName(source) + (cylinders > 0 ? " " + cylinders : " trimmed") + ext));
             if (output == null) return;
             DiskConvert.Trim(source, output);
             string m = (cylinders > 0 ? "Copy with " + cylinders + " cylinders saved: " : string.Format("Copy of {0}K saved: ", new FileInfo(output).Length / 1024)) + Path.GetFileName(output) + (data > 0 ? string.Format(" ({0} sectors with data left out)", data) : "");
@@ -2470,6 +2818,7 @@ namespace KryoFluxGui
                 e.Cancel = true;
                 Ask.Show("DTC is still working: press Stop first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+            else if (!LeaveImage()) e.Cancel = true;
             else { SaveLog(); StoreSettings(); }
             base.OnFormClosing(e);
         }

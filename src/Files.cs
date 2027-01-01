@@ -70,6 +70,16 @@ namespace KryoFluxGui
             return s;
         }
 
+        /// <summary>A plain sector image in memory.</summary>
+        internal static DiskSource FromBytes(byte[] image)
+        {
+            DiskSource s = new DiskSource();
+            s.image = image;
+            return s;
+        }
+
+        internal byte[] Bytes { get { return image; } }
+
         public static DiskSource FromDrive(string folder, string name)
         {
             DiskSource s = new DiskSource();
@@ -396,6 +406,7 @@ namespace KryoFluxGui
         public long Size;
         public DateTime? Time;
         public int Cluster;
+        public int Attributes = -1; // of FAT disks, -1 on the others
         public bool Damaged;       // set by Extract
         public string Problem = "";
     }
@@ -492,7 +503,7 @@ namespace KryoFluxGui
     }
 
     /// <summary>FAT12 file system of PC, Atari ST and PC-98 floppies.</summary>
-    public sealed class FatVolume : Volume
+    public sealed partial class FatVolume : Volume
     {
         readonly DiskSource disk;
         int bytes, perCluster, reserved, fats, rootEntries, total, perFat, perTrack, heads;
@@ -640,7 +651,7 @@ namespace KryoFluxGui
                         continue;
                     }
                     string lfn = longName; longName = "";
-                    if ((attributes & 0x08) != 0) { if (depth == 0 && Label == "") Label = names.GetString(d, i, 11).Trim(); continue; }
+                    if ((attributes & 0x08) != 0) { if (depth == 0 && Label == "") { Label = names.GetString(d, i, 11).Trim(); labelEntry = lba * bytes + i; } continue; }
                     if (d[i] == '.') continue;
                     bool garbage = false;
                     for (int k = 0; k < 11; k++) if (d[i + k] < 32 && !(k == 0 && d[i] == 5)) garbage = true;
@@ -650,7 +661,8 @@ namespace KryoFluxGui
                     int cluster = Word(d, i + 26);
                     if ((attributes & 0x10) != 0)
                     {
-                        Folders.Add(full);
+                        FolderInfo[full] = new KeyValuePair<DateTime?, int>(Date(Word(d, i + 24), Word(d, i + 22)), attributes);
+                        Folders.Add(full); Note(full, lba * bytes + i, cluster);
                         bool broken;
                         if (depth > 16 || !visited.Add(cluster)) { DamagedFolders++; continue; }
                         List<int> sub = Chain(cluster, clusters, out broken);
@@ -659,9 +671,9 @@ namespace KryoFluxGui
                         continue;
                     }
                     DiskFile f = new DiskFile();
-                    f.Path = full; f.Cluster = cluster; f.Size = BitConverter.ToUInt32(d, i + 28);
+                    f.Path = full; f.Cluster = cluster; f.Attributes = attributes; f.Size = BitConverter.ToUInt32(d, i + 28);
                     f.Time = Date(Word(d, i + 24), Word(d, i + 22));
-                    Files.Add(f);
+                    Files.Add(f); Note(full, lba * bytes + i, cluster);
                 }
             }
             if (damaged) DamagedFolders++;

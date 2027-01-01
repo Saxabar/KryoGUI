@@ -29,7 +29,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   its files. From a drive the program reads or formats, from a dump it creates images or writes a disk, from an image it writes
   or converts. The drive to write to is always chosen by hand in the Write page, and no preset selects it.
   The source can also be given on the command line, `KryoGUI.exe "C:\disks\game.adf"`: an image, an archive, a `.raw` file or the
-  folder of a dump. This also works by dropping a file on the icon of the program, or with Windows' *Open with*.
+  folder of a dump. This also works by dropping a file on the icon of the program, or with Windows' *Open with*. The program then starts on the Files page.
 - **Read**: stream files plus an optional image. Existing dumps are never overwritten. DTC adds `_s0` or `_s1` to the name of
   single sided images. To re-read the doubtful tracks of a dump, open it and then choose the drive that holds the disk. This
   is not possible for a dump in an archive.
@@ -159,6 +159,17 @@ The code is limited to C# 5, the newest version that compiler supports.
   `.P9` a program of an S900; `.S9C` is a compressed sample of an S950. Those of the Ensoniq samplers become EFE files, or EFA on 1.6M
   disks, with the header that other programs for these samplers expect; those of the VFX-SD and SD-1 end with `.SD1` and have no header.
   Samples are not converted to WAV.
+- **Changing the files of an image** (Files page): in the plain sector images of PC, Atari ST, MSX, PC-98, FM Towns and X68000 disks
+  (IMG, ST, DSK, HDM, XDF...) files and folders can be added with `Add files...` or dragged from Windows into the list, renamed and deleted, and
+  new folders made with the right button. The changes stay in a temporary copy until the button with
+  the floppy saves them: the first time it asks where, then the same image is saved again without asking. The original stays as it is unless you
+  choose its name. The program offers to save when another image is opened or the window is closed, and checks every change. Names are shortened to 8 characters and an extension of 3 (18 and 3 on Human68k disks), and the log tells which ones. For an HFE, a
+  DIM, a dump or a floppy, make a sector image first.
+  The label of the disk is in the box above the list, where it can be changed; `Date and attributes...`, with the right button, changes those of
+  the selected files. `New image...` creates an empty image in the format of the preset, ready to be filled if it is one of these disks.
+- **List of the files**: the right button on the titles of the list chooses the columns (size, date, attributes), which can also be
+  dragged to another place; the program remembers them. The attributes are those of FAT disks: R read only, H hidden, S system, A archive.
+  `Save list...` saves the list as a text, for any disk.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
@@ -212,7 +223,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 `tests\CoreTest.cs` is a command line tool for the decoder and the converters (`list`, `toimg`, `toadf`, `tohfe`, `tohfe3`,
 `toraw`, `detect`, `trim`, `files`, `extract`, `compare`). Build it with every core file:
 
-    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Arsenic.cs src\Convert.cs src\HfeV3.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
+    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Arsenic.cs src\Convert.cs src\HfeV3.cs src\FormatDetector.cs src\Files.cs src\FatEdit.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
 
 ## License
 
