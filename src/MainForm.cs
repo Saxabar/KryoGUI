@@ -33,6 +33,7 @@ namespace KryoFluxGui
 
         // State of the running operation
         bool busy, dtcRunning, stopping;
+        bool listFiles;                // whether the files are wanted after the floppy is recognised
         string purpose = "";           // why some tracks of a floppy are read, shown before their state
         int stopRequestedAt;
         Action<int> onExit;            // called on the UI thread when DTC ends
@@ -70,7 +71,7 @@ namespace KryoFluxGui
         internal TabControl tabs;
         internal FileListView fileList;
         internal TextBox labelBox;
-        internal Button labelButton, newImageButton, saveImageButton, saveListButton;
+        internal Button newImageButton, listButton, saveImageButton, saveListButton;
         internal Label filesInfo, readNote, sourceFormat, imageNote, driveNote;
         DiskSource filesDisk;          // disk shown in the Files page
         Volume volume;
@@ -99,7 +100,7 @@ namespace KryoFluxGui
             Font = SystemFonts.MessageBoxFont;
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(1080, 790);
-            MinimumSize = new Size(980, 640);
+            MinimumSize = new Size(1010, 640);
             StartPosition = FormStartPosition.CenterScreen;
             BuildLayout();
             LoadSettings();
@@ -120,10 +121,10 @@ namespace KryoFluxGui
         {
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill; root.ColumnCount = 2; root.RowCount = 3; root.Padding = new Padding(6);
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 435)); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 496)); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             // The pages get their share of a larger window, never less than they need.
-            root.SizeChanged += delegate { root.ColumnStyles[0].Width = Math.Max(435, root.Width * 38 / 100); };
+            root.SizeChanged += delegate { root.ColumnStyles[0].Width = Math.Max(496, root.Width * 38 / 100); };
             Controls.Add(root);
 
             TableLayoutPanel top = Grid();
@@ -133,6 +134,7 @@ namespace KryoFluxGui
 
             tabs = new TabControl(); tabs.Dock = DockStyle.Fill;
             tabs.TabPages.Add(ReadPage()); tabs.TabPages.Add(WritePage()); tabs.TabPages.Add(FilesPage()); tabs.TabPages.Add(SettingsPage());
+            tabs.SelectedIndexChanged += delegate { if (tabs.SelectedIndex != 2 && !busy && LabelPending) ApplyLabel(); };
             root.Controls.Add(tabs, 0, 1);
 
             TableLayoutPanel right = new TableLayoutPanel();
@@ -318,8 +320,8 @@ namespace KryoFluxGui
             sourceBox.Items.AddRange(new object[] { "Drive " + Drives[0], "Drive " + Drives[1], "Open a RAW dump or an image..." }); sourceBox.SelectedIndex = 0;
             Button browse = MakeButton("...", delegate { OpenFile(); }); browse.AutoSize = false; browse.Padding = Padding.Empty; browse.Width = 32; browse.Height = sourceBox.Height + 2;
             new ToolTip().SetToolTip(browse, "Opens a RAW dump, a disk image or an archive with some of them");
-            analyzeButton = MakeButton("Analyze", delegate { if (FromDrive) StartAnalysis(); else Reopen(); }); analyzeButton.Margin = new Padding(3, 1, 3, 1);
-            new ToolTip().SetToolTip(analyzeButton, "Recognises the disk, chooses the preset and lists its files in the Files page.\r\nFrom a drive it reads only the tracks needed.");
+            analyzeButton = MakeButton("Analyze", delegate { if (FromDrive) StartAnalysis(false); else Reopen(); }); analyzeButton.Margin = new Padding(3, 1, 3, 1);
+            new ToolTip().SetToolTip(analyzeButton, "Recognises the disk and chooses the preset. The files of an image or a dump are listed in the Files page;\r\nthose of a floppy when asked there.");
             FlowLayoutPanel buttons = Flow(browse, analyzeButton); buttons.WrapContents = false;
             Row(t, "Source", sourceBox, buttons);
             foreach (Control c in new Control[] { sourceBox, browse, analyzeButton }) lockable.Add(c);
@@ -554,51 +556,58 @@ namespace KryoFluxGui
             driveNote.Text = last == "" ? "Not checked yet: the tracks are not limited." : "Last track: " + last + ". The drive is never sent further.";
         }
 
-        /// <summary>The buttons of the Files page: two aligned rows, and a large one to save at their right.</summary>
+        /// <summary>The buttons of the Files page: a row of commands, the label below, and three large ones at their right.</summary>
         TableLayoutPanel FileButtons()
         {
             TableLayoutPanel t = new TableLayoutPanel();
-            t.AutoSize = true; t.Dock = DockStyle.Top; t.ColumnCount = 5; t.RowCount = 2; t.Padding = new Padding(0, 0, 0, 3);
-            foreach (int width in new int[] { 115, 80, 87, 73 }) t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            t.AutoSize = true; t.Dock = DockStyle.Top; t.ColumnCount = 8; t.RowCount = 2; t.Padding = new Padding(0, 0, 0, 3);
+            foreach (int width in new int[] { 88, 62, 83, 51, 62 }) t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
+            for (int i = 0; i < 3; i++) t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             TableLayoutPanel name = new TableLayoutPanel();
-            name.AutoSize = true; name.Dock = DockStyle.Fill; name.Margin = Padding.Empty; name.ColumnCount = 2;
+            name.AutoSize = true; name.Dock = DockStyle.Fill; name.Margin = new Padding(0, 3, 0, 2); name.ColumnCount = 2;
             name.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); name.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             name.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Label text = new Label(); text.Text = "Label"; text.AutoSize = true; text.Anchor = AnchorStyles.Left; text.Margin = new Padding(0, 0, 2, 0);
-            labelBox.Anchor = AnchorStyles.Left | AnchorStyles.Right; labelBox.Margin = new Padding(0, 0, 2, 0);
+            labelBox.Anchor = AnchorStyles.Left | AnchorStyles.Right; labelBox.Margin = new Padding(0, 0, 4, 0);
             name.Controls.Add(text, 0, 0); name.Controls.Add(labelBox, 1, 0);
-            Control[] all = { extractButton, extractAllButton, addButton, deleteButton, name, labelButton, newImageButton, saveListButton };
-            for (int i = 0; i < all.Length; i++) t.Controls.Add(all[i], i % 4, i / 4);
-            t.Controls.Add(saveImageButton, 4, 0); t.SetRowSpan(saveImageButton, 2);
+            Button[] commands = { newImageButton, extractButton, extractAllButton, addButton, deleteButton }, pictures = { listButton, saveImageButton, saveListButton };
+            for (int i = 0; i < commands.Length; i++) t.Controls.Add(commands[i], i, 0);
+            t.Controls.Add(name, 0, 1); t.SetColumnSpan(name, commands.Length);
+            for (int i = 0; i < pictures.Length; i++) { t.Controls.Add(pictures[i], commands.Length + i, 0); t.SetRowSpan(pictures[i], 2); }
             foreach (Control c in t.Controls)
             {
                 Button k = c as Button;
                 if (k == null) continue;
                 k.AutoSizeMode = AutoSizeMode.GrowAndShrink; k.Padding = new Padding(0, 1, 0, 1); k.Dock = DockStyle.Fill; k.Margin = new Padding(0, 2, 4, 2);
             }
-            saveImageButton.Margin = new Padding(0, 2, 0, 2); saveImageButton.Padding = new Padding(4);
+            saveListButton.Margin = new Padding(0, 2, 0, 2);
+            foreach (Button k in pictures) k.Padding = new Padding(1);
             return t;
         }
 
         TabPage FilesPage()
         {
-            extractButton = MakeButton("Extract selected...", delegate { ExtractFiles(false); });
+            extractButton = MakeButton("Extract...", delegate { ExtractFiles(false); });
+            new ToolTip().SetToolTip(extractButton, "Extracts the selected files");
             extractAllButton = MakeButton("Extract all...", delegate { ExtractFiles(true); });
-            addButton = MakeButton("Add files...", delegate { AddFiles(); });
+            addButton = MakeButton("Add...", delegate { AddFiles(); });
             deleteButton = MakeButton("Delete...", delegate { DeleteFiles(); });
             filesInfo = new Label(); filesInfo.AutoSize = true; filesInfo.ForeColor = SystemColors.GrayText;
             filesInfo.Dock = DockStyle.Bottom; filesInfo.Padding = new Padding(0, 5, 0, 2);
             labelBox = new TextBox(); labelBox.MaxLength = 11;
-            labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangeLabel(); } };
-            labelButton = MakeButton("Set", delegate { ChangeLabel(); });
+            labelBox.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) e.SuppressKeyPress = true; };
+            labelBox.TextChanged += delegate { if (saveImageButton != null) saveImageButton.Enabled = !busy && (workFile != "" || LabelPending); };
+            new ToolTip().SetToolTip(labelBox, "The name of the disk. A new one is written when the image is saved.");
             newImageButton = MakeButton("New image...", delegate { NewImage(); });
+            listButton = MakeButton("", delegate { StartAnalysis(true); }); listButton.Image = PageIcons.ListFiles();
+            new ToolTip().SetToolTip(listButton, "Reads the list of the files from the floppy");
             saveImageButton = MakeButton("", delegate { Guard(delegate { if (SaveImage()) OpenImage(savedAs); }); });
             using (Icon small = new Icon(Icon, 32, 32)) saveImageButton.Image = small.ToBitmap();
             new ToolTip().SetToolTip(saveImageButton, "Saves the changes made to the image");
-            saveListButton = MakeButton("Save list...", delegate { SaveList(); });
+            saveListButton = MakeButton("", delegate { SaveList(); }); saveListButton.Image = PageIcons.SaveList();
+            new ToolTip().SetToolTip(saveListButton, "Saves the list of the files as a text");
             TableLayoutPanel t = FileButtons();
-            lockable.Add(labelBox); lockable.Add(labelButton); lockable.Add(newImageButton); lockable.Add(saveImageButton); lockable.Add(saveListButton);
+            lockable.Add(labelBox); lockable.Add(listButton); lockable.Add(newImageButton); lockable.Add(saveImageButton); lockable.Add(saveListButton);
             lockable.Add(extractButton); lockable.Add(extractAllButton); lockable.Add(addButton); lockable.Add(deleteButton);
             fileList = new FileListView();
             // The event comes once for each file, also when many are selected together.
@@ -669,7 +678,8 @@ namespace KryoFluxGui
             {
                 volume = v;
                 ShowFiles();
-                SetStatus("Floppy analyzed.");
+                SetBusy(false); // now there is a list to save
+                SetStatus("Files listed.");
             }, delegate(Exception e)
             {
                 // The format is known anyway: many originals have no standard file system.
@@ -889,17 +899,19 @@ namespace KryoFluxGui
             }
         };
 
-        /// <summary>Changes the source image, in its temporary copy.</summary>
+        /// <summary>Changes the source image, in its temporary copy. A new label goes with any change.</summary>
         void Edit(Action<FatEditor> change, string note)
         {
             if (!CanEdit) throw new ArgumentException("Open a PC, Atari ST, MSX, PC-98, FM Towns or X68000 image first.");
             string source = sourceFile, work = source == workFile ? source : Path.Combine(TempFiles.NewFolder("edit"), Path.GetFileName(source));
+            string label = LabelPending ? labelBox.Text.Trim() : null;
             SetStatus("Changing the image...");
             List<string> renamed = null;
             Background(delegate
             {
                 FatEditor e = FatEditor.Open(source);
                 change(e);
+                if (label != null) e.SetLabel(label);
                 Directory.CreateDirectory(Path.GetDirectoryName(work));
                 e.Save(work);
                 renamed = e.Renamed;
@@ -918,17 +930,27 @@ namespace KryoFluxGui
         /// <summary>Saves the changed image. The first time the user chooses where. Returns false when the user gives up.</summary>
         bool SaveImage()
         {
-            if (workFile == "") throw new ArgumentException("There are no changes to save.");
-            string output = savedAs;
-            if (output == "" || !string.Equals(output, workName, StringComparison.OrdinalIgnoreCase))
+            if (workFile == "" && !LabelPending) throw new ArgumentException("There are no changes to save.");
+            string from = workFile != "" ? workFile : sourceFile, name = workFile != "" ? workName : Path.Combine(OutputFolder(sourceFile), Path.GetFileName(sourceFile));
+            if (LabelPending)
             {
-                string ext = Path.GetExtension(workName), own = (ext == "" ? "Image" : ext.TrimStart('.').ToUpperInvariant()) + "|*" + (ext == "" ? ".*" : ext);
+                FatEditor e = FatEditor.Open(from);
+                e.SetLabel(labelBox.Text.Trim());
+                from = Path.Combine(TempFiles.NewFolder("label"), Path.GetFileName(from));
+                Directory.CreateDirectory(Path.GetDirectoryName(from));
+                e.Save(from);
+            }
+            string output = savedAs;
+            if (output == "" || !string.Equals(output, name, StringComparison.OrdinalIgnoreCase))
+            {
+                string ext = Path.GetExtension(name), own = (ext == "" ? "Image" : ext.TrimStart('.').ToUpperInvariant()) + "|*" + (ext == "" ? ".*" : ext);
                 // The name of an original is not proposed: the user has to choose it.
-                output = AskSave(ext == ".st" ? own + "|IMG|*.img" : own, Path.Combine(Path.GetDirectoryName(workName), Path.GetFileNameWithoutExtension(workName) + (File.Exists(workName) ? " edited" : "") + ext));
+                output = AskSave(ext == ".st" ? own + "|IMG|*.img" : own, Path.Combine(Path.GetDirectoryName(name), Path.GetFileNameWithoutExtension(name) + (File.Exists(name) ? " edited" : "") + ext));
                 if (output == null) return false;
             }
-            FatEditor.Write(output, File.ReadAllBytes(workFile));
-            savedAs = workName = output;
+            FatEditor.Write(output, File.ReadAllBytes(from));
+            savedAs = output;
+            if (workFile != "") workName = output;
             editNote = "Image saved: " + output;
             return true;
         }
@@ -936,8 +958,8 @@ namespace KryoFluxGui
         /// <summary>Before the changed image is left: asks whether to save it. Returns false when the user wants to stay.</summary>
         bool LeaveImage()
         {
-            if (workFile == "") return true;
-            DialogResult r = Ask.Show("Save the changes to " + Path.GetFileName(workName) + "?", Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (workFile == "" && !LabelPending) return true;
+            DialogResult r = Ask.Show("Save the changes to " + Path.GetFileName(workFile != "" ? workName : sourceFile) + "?", Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) return r == DialogResult.No;
             bool saved = false;
             Guard(delegate { saved = SaveImage(); if (saved) { Log(editNote); editNote = ""; } });
@@ -1025,15 +1047,11 @@ namespace KryoFluxGui
             });
         }
 
-        void ChangeLabel()
-        {
-            Guard(delegate
-            {
-                string label = labelBox.Text.Trim();
-                if (CanEdit && label == volume.Label) { SetStatus("The disk already has this label."); return; }
-                Edit(delegate(FatEditor e) { e.SetLabel(label); }, label == "" ? "Label removed." : "Label changed.");
-            });
-        }
+        /// <summary>Whether the label typed by the user is not yet that of the image.</summary>
+        bool LabelPending { get { return CanEdit && labelBox.Text.Trim() != volume.Label; } }
+
+        /// <summary>Puts the label just typed in the image, before this is used elsewhere.</summary>
+        void ApplyLabel() { Guard(delegate { Edit(delegate { }, "Label changed."); }); }
 
         /// <summary>Creates the image of an empty disk in the format of the preset.</summary>
         void NewImage()
@@ -1601,9 +1619,10 @@ namespace KryoFluxGui
             if (file != null) foreach (Control c in diskOnly) c.Enabled = false;
             if (FromDrive) simulateButton.Enabled = writeButton.Enabled = false; // only a new format can be written
             if (PresetFormat == null) formatButton.Enabled = false;
-            if (!CanEdit) addButton.Enabled = deleteButton.Enabled = labelBox.Enabled = labelButton.Enabled = false;
-            if (workFile == "") saveImageButton.Enabled = false;
-            if (volume == null) saveListButton.Enabled = false;
+            if (!CanEdit) addButton.Enabled = deleteButton.Enabled = labelBox.Enabled = false;
+            if (!FromDrive) listButton.Enabled = false; // the files of an image or a dump are already listed
+            if (workFile == "" && !LabelPending) saveImageButton.Enabled = false;
+            if (volume == null) saveListButton.Enabled = extractButton.Enabled = extractAllButton.Enabled = false;
             if (PresetFormat == null) newImageButton.Enabled = false;
             if (file != null && file.Target != "raw") driveKind.Enabled = false; // only stream files depend on the drive
             writeButton.Text = file == null ? "Write disk..." : file.Target == "raw" ? "Create RAW" : "Convert...";
@@ -1937,8 +1956,8 @@ namespace KryoFluxGui
             });
         }
 
-        /// <summary>Recognises the disk in the drive, chooses the preset and lists the files.</summary>
-        void StartAnalysis()
+        /// <summary>Recognises the disk in the drive and chooses the preset, then lists the files when asked.</summary>
+        void StartAnalysis(bool list)
         {
             Guard(delegate
             {
@@ -1947,7 +1966,7 @@ namespace KryoFluxGui
                 Directory.CreateDirectory(folder);
                 map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear();
                 ClearFiles(); sourceFormat.Text = "";
-                filesDrive = DriveIndex;
+                filesDrive = DriveIndex; listFiles = list;
                 Analyze(folder, new List<int>(), new int[] { 0, 0 });
             });
         }
@@ -1968,8 +1987,10 @@ namespace KryoFluxGui
                     int[] more = r.Missing(read);
                     if (more != null) { Analyze(folder, read, more); return; }
                     ApplyDetected(r);
-                    if (r.HasFiles) ListAnalyzed(folder, read, r.Step);
-                    else filesInfo.Text = r.Text;
+                    if (r.HasFiles && listFiles) { ListAnalyzed(folder, read, r.Step); return; }
+                    dumpFolder = ""; // these few tracks are not a dump
+                    filesInfo.Text = r.HasFiles ? "To list the files of this floppy press the button with the folder." : r.Text;
+                    SetBusy(false);
                 });
             });
         }
@@ -2176,7 +2197,7 @@ namespace KryoFluxGui
         }
 
         /// <summary>Opens the same file again: the preset and the list of the files may belong to another disk now.</summary>
-        void Reopen() { OpenEntry(sourceFile); }
+        void Reopen() { if (LabelPending) ApplyLabel(); else OpenEntry(sourceFile); }
 
         void OpenEntry(string path)
         {

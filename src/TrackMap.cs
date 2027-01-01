@@ -118,6 +118,7 @@ namespace KryoFluxGui
             using (StringFormat f = new StringFormat())
             {
                 f.Alignment = f.LineAlignment = StringAlignment.Center;
+                f.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip; // both digits also in narrow cells
                 for (int k = 0; k < state.Length; k++)
                 {
                     Rectangle r = CellAt(k);

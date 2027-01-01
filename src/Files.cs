@@ -432,9 +432,22 @@ namespace KryoFluxGui
             Volume sampler = d.OpenSampler();
             int acorn = sampler != null ? 0 : d.ArchimedesSectors, amiga = d.AmigaSectors; bool pc;
             Volume v = sampler ?? (acorn > 0 ? AdfsVolume.Open(d, acorn) : amiga > 0 ? new AmigaVolume(d, amiga) : d.IsProDos(out pc) ? new ProDosVolume(d, pc) : d.IsMac(out pc) ? new MacVolume(d, pc)
-                : d.IsBbcAdfs ? AdfsVolume.OpenBbc(d) : d.IsSam ? new SamVolume(d) : d.IsTrDos ? new TrDosVolume(d) : d.DfsSides > 0 ? new DfsVolume(d, d.DfsSides) : d.OpenCpm() ?? (Volume)FatVolume.OpenFat(d));
+                : d.IsBbcAdfs ? AdfsVolume.OpenBbc(d) : d.IsSam ? new SamVolume(d) : d.IsTrDos ? new TrDosVolume(d) : d.DfsSides > 0 ? new DfsVolume(d, d.DfsSides) : d.OpenCpm() ?? OpenFat(d));
             if (v != null) v.Files.Sort(delegate(DiskFile x, DiskFile y) { return string.Compare(x.Path, y.Path, StringComparison.OrdinalIgnoreCase); });
             return v;
+        }
+
+        /// <summary>
+        /// FAT comes last. The sectors that the other systems looked for in vain are no reason to read a FAT disk again,
+        /// only one that is not recognised.
+        /// </summary>
+        static Volume OpenFat(DiskSource d)
+        {
+            int[] before = new int[d.Doubtful.Count];
+            d.Doubtful.CopyTo(before);
+            d.Doubtful.Clear();
+            try { return FatVolume.OpenFat(d); }
+            catch { d.Doubtful.UnionWith(before); throw; }
         }
 
         /// <summary>Reads a file. Damaged and Problem tell when the content cannot be trusted.</summary>

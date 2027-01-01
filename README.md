@@ -26,7 +26,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 - **Source, Analyze and Preset** are above the pages, because every page works on the same disk. The source is a drive, a RAW
   dump or a disk image; the last two can also be in an archive. Opening a file tells its format, chooses its preset and lists
-  its files. From a drive the program reads or formats, from a dump it creates images or writes a disk, from an image it writes
+  its files; those of a floppy are listed when asked in the Files page. From a drive the program reads or formats, from a dump it creates images or writes a disk, from an image it writes
   or converts. The drive to write to is always chosen by hand in the Write page, and no preset selects it.
   The source can also be given on the command line, `KryoGUI.exe "C:\disks\game.adf"`: an image, an archive, a `.raw` file or the
   folder of a dump. This also works by dropping a file on the icon of the program, or with Windows' *Open with*. The program then starts on the Files page.
@@ -51,9 +51,9 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **Check drive** (in the Settings page, with its own choice of the drive): finds the last track the drive can reach (`dtc -c2`) and measures its speed with any
   formatted disk (`dtc -c3`); nothing is written. The last track is remembered for each drive, and from then on no reading or
   writing goes past it: before a write, the confirmation tells when tracks are left out. Repeat it after changing a drive.
-- **Analyze**: recognises the disk, chooses the preset and lists its files in the Files page. From a drive it reads only what
+- **Analyze**: recognises the disk and chooses the preset. From a drive it reads only what
   is needed: track 0 for most disks, track 2 as well for 40-track disks, tracks 4 and 5 as well in doubtful cases (SAM Coupe,
-  damaged or unformatted disks), then the tracks of the folders. It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, Akai and Ensoniq samplers, CP/M (Morrow, Osborne, Kaypro, standard 8"),
+  damaged or unformatted disks). It recognises PC, MSX, Atari ST, SAM Coupe, Amiga, C64, Macintosh, Apple II / IIgs (ProDOS), Spectrum TR-DOS, Akai and Ensoniq samplers, CP/M (Morrow, Osborne, Kaypro, standard 8"),
   X68000, PC-98, FM Towns, BBC (ADFS and DFS) and Acorn Archimedes disks, and tells when the result is uncertain.
   A disk without data is reported as unformatted or erased. A copy protection further
   in the disk is not looked for: read the disk and use Protections.
@@ -147,7 +147,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   (ADFS D, E and F), of BBC disks (ADFS S, M and L, Olivetti Prodest PC 128S included, and single density DFS), of
   SAM Coupe and Spectrum +D disks, of Spectrum TR-DOS disks (extracted as Hobeta files, with their type and address), of Amiga disks (OFS and FFS, 880K and 1760K) of Macintosh disks (MFS and HFS, 400K, 800K and 1.44M) of Apple II and IIgs disks (ProDOS), of Akai (S900, S950, S1000, S3000) and Ensoniq (EPS, EPS-16 Plus, ASR, VFX-SD, SD-1) disks and of CP/M disks (Morrow Micro-Decision with one and two sides, Osborne 1, Executive and Vixen, Kaypro II, 1 and 4, and the standard 8" format with 26 sectors in single density), from a sector image,
   an HFE, an APD, a dump, or the floppy in the drive. An image, a dump and the disk just read are listed at once; a floppy in the drive is
-  listed by Analyze. A floppy is read only
+  listed with the button with the folder. A floppy is read only
   where needed: the first tracks for the list, then the tracks
   of the chosen files. Tracks with errors are read a second time, and files that stay damaged are reported. Before
   extracting, the program checks that the disk in the drive is still the one that was listed.
@@ -168,16 +168,16 @@ The code is limited to C# 5, the newest version that compiler supports.
   disks, with the header that other programs for these samplers expect; those of the VFX-SD and SD-1 end with `.SD1` and have no header.
   Samples are not converted to WAV.
 - **Changing the files of an image** (Files page): in the plain sector images of PC, Atari ST, MSX, PC-98, FM Towns and X68000 disks
-  (IMG, ST, DSK, HDM, XDF...) files and folders can be added with `Add files...` or dragged from Windows into the list, renamed and deleted, and
+  (IMG, ST, DSK, HDM, XDF...) files and folders can be added with `Add...` or dragged from Windows into the list, renamed and deleted, and
   new folders made with the right button. The changes stay in a temporary copy until the button with
   the floppy saves them: the first time it asks where, then the same image is saved again without asking. The original stays as it is unless you
   choose its name. The program offers to save when another image is opened or the window is closed, and checks every change. Names are shortened to 8 characters and an extension of 3 (18 and 3 on Human68k disks), and the log tells which ones. For an HFE, a
   DIM, a dump or a floppy, make a sector image first.
-  The label of the disk is in the box above the list, where it can be changed; `Date and attributes...`, with the right button, changes those of
+  The label of the disk is in the box above the list, where it can be changed; the new one is written when the image is saved. `Date and attributes...`, with the right button, changes those of
   the selected files. `New image...` creates an empty image in the format of the preset, ready to be filled if it is one of these disks.
 - **List of the files**: the right button on the titles of the list chooses the columns (size, date, attributes), which can also be
   dragged to another place; the program remembers them. The attributes are those of FAT disks: R read only, H hidden, S system, A archive.
-  `Save list...` saves the list as a text, for any disk.
+  The button with the sheet saves the list as a text, for any disk.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
