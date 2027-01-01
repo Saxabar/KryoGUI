@@ -91,7 +91,7 @@ namespace KryoFluxGui
         {
             MemoryStream ms = new MemoryStream();
             int streamPos = 0;
-            Oob(ms, 4, Encoding.ASCII.GetBytes("name=KryoFlux DiskSystem, version=3.00s, hwid=1, hwrv=1, sck=24027428.5714285, ick=3003428.5714285625\0"));
+            Oob(ms, 4, Encoding.ASCII.GetBytes(Info));
 
             double cell = cellUs * TicksPerUs;
             double revTicks = cells.Length * cell;
@@ -123,11 +123,7 @@ namespace KryoFluxGui
                     while (indexLeft > 0 && at > nextIndex)
                     {
                         long ixTick = (long)Math.Round(nextIndex);
-                        byte[] d = new byte[12];
-                        BitConverter.GetBytes((uint)streamPos).CopyTo(d, 0);
-                        BitConverter.GetBytes((uint)Math.Max(0, ixTick - lastTick)).CopyTo(d, 4);
-                        BitConverter.GetBytes((uint)((ixTick + (long)leadTicks) / 8 + 1000)).CopyTo(d, 8);
-                        Oob(ms, 2, d);
+                        Index(ms, streamPos, ixTick - lastTick, ixTick + (long)leadTicks);
                         nextIndex += revTicks;
                         indexLeft--;
                     }
@@ -136,6 +132,38 @@ namespace KryoFluxGui
                 }
                 if (++p == cells.Length) p = 0;
             }
+            return End(ms, streamPos);
+        }
+
+        /// <summary>A stream file with the same pulses and other index positions, in ticks and in ascending order.</summary>
+        public static byte[] Build(int[] flux, double[] indexTime)
+        {
+            MemoryStream ms = new MemoryStream();
+            int streamPos = 0, next = 0;
+            Oob(ms, 4, Encoding.ASCII.GetBytes(Info));
+            long now = 0;
+            foreach (int f in flux)
+            {
+                while (next < indexTime.Length && indexTime[next] <= now + f) Index(ms, streamPos, (long)indexTime[next] - now, (long)indexTime[next++]);
+                streamPos += WriteFlux(ms, f);
+                now += f;
+            }
+            return End(ms, streamPos);
+        }
+
+        const string Info = "name=KryoFlux DiskSystem, version=3.00s, hwid=1, hwrv=1, sck=24027428.5714285, ick=3003428.5714285625\0";
+
+        static void Index(Stream s, int streamPos, long afterPulse, long time)
+        {
+            byte[] d = new byte[12];
+            BitConverter.GetBytes((uint)streamPos).CopyTo(d, 0);
+            BitConverter.GetBytes((uint)Math.Max(0, afterPulse)).CopyTo(d, 4);
+            BitConverter.GetBytes((uint)(time / 8 + 1000)).CopyTo(d, 8);
+            Oob(s, 2, d);
+        }
+
+        static byte[] End(MemoryStream ms, int streamPos)
+        {
             byte[] e = new byte[8];
             BitConverter.GetBytes((uint)streamPos).CopyTo(e, 0);
             Oob(ms, 1, e);

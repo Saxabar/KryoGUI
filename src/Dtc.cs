@@ -45,12 +45,18 @@ namespace KryoFluxGui
         /// <summary>Options typed by the user must not turn a read into a write or change files and device.</summary>
         public static bool ExtraIsSafe(string extra) { return !WriteSwitch.IsMatch(extra ?? ""); }
 
-        /// <summary>Reads a disk to stream files, plus the image described by the profile when imagePath is set.</summary>
-        public static string ReadCommand(Profile p, string trackPrefix, string imagePath, int drive)
+        /// <summary>
+        /// Reads a disk to stream files, plus the image described by the profile when imagePath is set.
+        /// Only one side when side is 0 or 1.
+        /// </summary>
+        public static string ReadCommand(Profile p, string trackPrefix, string imagePath, int drive, int side = 2)
         {
             if (!ExtraIsSafe(p.Extra)) throw new ArgumentException("The extra options cannot contain -w, -m, -f or -c");
             StringBuilder b = new StringBuilder("-l15 ");
-            b.Append(Quote("-f" + trackPrefix)).Append(" -i0");
+            b.Append(Quote("-f" + trackPrefix));
+            // DTC ignores -g for the stream files when it comes after -i0.
+            if (side == 0 || side == 1) b.Append(" -g").Append(side);
+            b.Append(" -i0");
             if (p.ImageType != "" && imagePath != null) Image(b, p, imagePath);
             b.AppendFormat(" -r{0} -d{1} -dd{2} -s{3} -e{4} -p", p.Revolutions, drive, p.Density, p.Start, p.End);
             if (!string.IsNullOrEmpty(p.Extra)) b.Append(' ').Append(p.Extra.Trim());

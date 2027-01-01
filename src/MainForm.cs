@@ -50,7 +50,8 @@ namespace KryoFluxGui
         internal ComboBox fluxRevolution;
         internal SectorViewer sectorWindow; // null when closed
         string logPath; // log file of the operation in progress, saved when it ends
-        internal CheckBox saveLog, pack7z;
+        internal CheckBox saveLog, pack7z, sound;
+        internal static Action<bool> PlaySound = Boing.Play;
         string packedFolder = "", packedFile = "", packedTarget = ""; // files of the last disk read into a 7z archive, in a temporary folder, the archive and what it holds
         Profile packedProfile;
         Form diskWindow;
@@ -135,6 +136,7 @@ namespace KryoFluxGui
             right.RowStyles.Add(new RowStyle(SizeType.Percent, 44)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 34)); right.RowStyles.Add(new RowStyle(SizeType.Percent, 22));
             map = new TrackMap(); map.Dock = DockStyle.Fill; map.SelectionChanged += ShowTrack;
             right.Controls.Add(map, 0, 0);
+            map.ContextMenuStrip = TrackMenu();
             sectors = new ListView(); sectors.Dock = DockStyle.Fill; sectors.View = View.Details; sectors.FullRowSelect = true;
             string[] cols = { "Cylinder", "Side", "Sector", "Byte", "Status", "Good revolutions" };
             int[] widths = { 70, 55, 65, 60, 130, 110 };
@@ -172,15 +174,18 @@ namespace KryoFluxGui
             root.Controls.Add(right, 1, 1);
 
             TableLayoutPanel bottom = new TableLayoutPanel();
-            bottom.Dock = DockStyle.Fill; bottom.AutoSize = true; bottom.ColumnCount = 4; bottom.RowCount = 1;
-            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bottom.Dock = DockStyle.Fill; bottom.AutoSize = true; bottom.ColumnCount = 5; bottom.RowCount = 1;
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             status = new Label(); status.Dock = DockStyle.Fill; status.TextAlign = ContentAlignment.MiddleLeft; status.AutoEllipsis = true;
             stopButton = MakeButton("Stop", delegate { Stop(); });
             Label copyright = new Label(); copyright.AutoSize = true; copyright.Anchor = AnchorStyles.Right; copyright.ForeColor = SystemColors.GrayText;
             copyright.Text = ((System.Reflection.AssemblyCopyrightAttribute)Attribute.GetCustomAttribute(typeof(MainForm).Assembly, typeof(System.Reflection.AssemblyCopyrightAttribute))).Copyright;
             saveLog = new CheckBox(); saveLog.Text = "Save log"; saveLog.AutoSize = true; saveLog.Checked = true; saveLog.Anchor = AnchorStyles.Left;
             new ToolTip().SetToolTip(saveLog, "Saves the log of every disk read or written, in the same folder as its data.\r\nIt can be changed until the operation ends.");
-            bottom.Controls.Add(status, 0, 0); bottom.Controls.Add(saveLog, 1, 0); bottom.Controls.Add(copyright, 2, 0); bottom.Controls.Add(stopButton, 3, 0);
+            sound = new CheckBox(); sound.Text = "Sound"; sound.AutoSize = true; sound.Checked = true; sound.Anchor = AnchorStyles.Left;
+            new ToolTip().SetToolTip(sound, "Plays a sound when a disk has been read, written or formatted: two notes when all is well, a low boing when there are problems.");
+            sound.Click += delegate { Ring(true); }; // lets the user hear it
+            bottom.Controls.Add(status, 0, 0); bottom.Controls.Add(sound, 1, 0); bottom.Controls.Add(saveLog, 2, 0); bottom.Controls.Add(copyright, 3, 0); bottom.Controls.Add(stopButton, 4, 0);
             root.Controls.Add(bottom, 0, 2); root.SetColumnSpan(bottom, 2);
         }
 
@@ -235,14 +240,16 @@ namespace KryoFluxGui
 
         ComboBox Editable(TableLayoutPanel t, string label, params string[] items)
         {
-            ComboBox c = Combo(t, label, items); c.DropDownStyle = ComboBoxStyle.DropDown; c.Text = "";
+            ComboBox c = new EditBox();
+            c.Items.AddRange(items); c.Text = "";
+            Row(t, label, c, null); lockable.Add(c);
             return c;
         }
 
         /// <summary>A narrow list, for two settings on the same row.</summary>
         ComboBox Small(ComboBoxStyle style, params string[] items)
         {
-            ComboBox c = new ComboBox(); c.DropDownStyle = style; c.Width = 64;
+            ComboBox c = style == ComboBoxStyle.DropDown ? new EditBox() : new ComboBox(); c.DropDownStyle = style; c.Width = 64;
             c.Items.AddRange(items); c.SelectedIndex = 0; lockable.Add(c);
             return c;
         }
@@ -275,7 +282,7 @@ namespace KryoFluxGui
 
         ComboBox PresetRow(TableLayoutPanel t)
         {
-            ComboBox box = new ComboBox(); box.DropDownStyle = ComboBoxStyle.DropDown; box.MaxDropDownItems = 30;
+            ComboBox box = new EditBox(); box.MaxDropDownItems = 30;
             Button add = MakeButton("+", delegate { SavePreset(); }), remove = MakeButton("-", delegate { DeletePreset(); });
             ToolTip tip = new ToolTip();
             tip.SetToolTip(add, "Save these settings as a preset, with the name typed in the box");
@@ -347,8 +354,9 @@ namespace KryoFluxGui
             sectorCount = Small(ComboBoxStyle.DropDown, "", "0", "+8", "+9", "+15", "+18");
             Row(t, "Sector size (-z)", Flow(sectorSize, Text2("Sectors (-n)"), sectorCount), null);
             trackStep = Small(ComboBoxStyle.DropDownList, "", "1", "2");
-            sideBox = Small(ComboBoxStyle.DropDownList, "", "0", "1", "2");
-            Row(t, "Track step (-k)", Flow(trackStep, Text2("Side (-g)"), sideBox), null);
+            sideBox = Small(ComboBoxStyle.DropDownList, "Automatic", "0", "1", "0 + 1");
+            sideBox.Width = TextRenderer.MeasureText("Automatic", sideBox.Font).Width + 30;
+            Row(t, "Track step (-k)", Flow(trackStep, Text2("Sides"), sideBox), null);
             rpm = Editable(t, "System RPM (-v)", "", "300", "360");
             readDensity = Combo(t, "Density line (-dd)", "0 (L)", "1 (H)");
             extra = new TextBox(); Row(t, "Extra options", extra, null); lockable.Add(extra);
@@ -360,9 +368,9 @@ namespace KryoFluxGui
             rereadButton = MakeButton("Re-read doubtful tracks", delegate { StartReread(); });
             Row(t, "", Flow(rereadButton, rereadRevs, Text2("rev.")), null);
             lockable.Add(readButton); lockable.Add(rereadButton);
-            imageOnly.AddRange(new Control[] { sectorSize, sectorCount, trackStep, sideBox, rpm });
+            imageOnly.AddRange(new Control[] { sectorSize, sectorCount, trackStep, rpm });
             driveOnly.AddRange(new Control[] { revolutions, readDensity, rereadButton, rereadRevs });
-            readOnly.AddRange(new Control[] { readFolder, readName, pack7z, startTrack, endTrack, imageType, extra });
+            readOnly.AddRange(new Control[] { readFolder, readName, pack7z, startTrack, endTrack, sideBox, imageType, extra });
             readTarget.SelectedIndexChanged += delegate { if (fillingTargets) return; wantedTarget = ReadTarget; SetBusy(busy); };
             imageType.TextChanged += delegate { FillTargets(); };
             return Page("Read", t);
@@ -397,7 +405,7 @@ namespace KryoFluxGui
             Row(t, "", Flow(formatButton), null); lockable.Add(formatButton);
             diskOnly.AddRange(new Control[] { writeDensity, writeStart, writeEnd, writeSide, verify, compareAfter, simulateButton, formatButton });
             Label note = new Label(); note.AutoSize = true; note.MaximumSize = new Size(360, 0); note.ForeColor = SystemColors.GrayText;
-            note.Text = "IPF, ADF, G64 and RAW are written by DTC as they are. IMG, HFE and the others are first converted to RAW.\r\n\r\nSimulate analyses the image without using the drive.\r\n\r\nFormat disk writes an empty disk in the format of the preset, always on all its tracks. It is available only for the presets that have one.";
+            note.Text = "IPF, ADF, G64 and RAW are written by DTC as they are. IMG, HFE and the others are first converted to RAW. In the RAW dumps of Mac disks the start of the tracks is moved between two sectors, so that none is broken.\r\n\r\nSimulate analyses the image without using the drive.\r\n\r\nFormat disk writes an empty disk in the format of the preset, only on the tracks and sides chosen above. Right click a track of the map to choose it. It is available only for the presets that have one.";
             NoteRow(t, note);
             return Page("Write", t);
         }
@@ -469,7 +477,7 @@ namespace KryoFluxGui
             new Conversion("To BBC ADFS image", "adfs", "From an HFE of a BBC disk to ADS (160K), ADM (320K) or ADL (640K). A copy protection is lost."),
             new Conversion("To BBC DFS image", "dfs", "From an HFE of a single density BBC disk to SSD (one side) or DSD (two sides). A copy protection is lost."),
             new Conversion("To TRD (Spectrum)", "trd", "For Spectrum emulators, from an SCL, or from an FDI, HFE, D88 or IMD of a normal TR-DOS disk. A copy protection is lost."),
-            new Conversion("Trim", "trim", "Saves a copy without what is after the end of the disk: the last 3 cylinders of an 80-cylinder PC-98 or X68000 image, or the tracks that a BBC disk does not have.")
+            new Conversion("Trim", "trim", "Saves a copy without what is after the end of the disk: the last 3 cylinders of an 80-cylinder PC-98 or X68000 image, those after the 80th of an Amiga ADF, or the tracks that a BBC disk does not have.")
         };
 
         // ---------------------------------------------------------------- files
@@ -790,7 +798,7 @@ namespace KryoFluxGui
             ShowDriveLimit();
             readFolder.Text = settings["folder"] != "" ? settings["folder"] : Path.Combine(appFolder, "images");
             if (Array.IndexOf(new string[] { "raw", "hfe", "apd", "d88", "imd", "duf" }, settings["destination"]) >= 0) wantedTarget = settings["destination"];
-            saveLog.Checked = settings["savelog"] != "0"; pack7z.Checked = settings["pack"] == "1";
+            saveLog.Checked = settings["savelog"] != "0"; sound.Checked = settings["sound"] != "0"; pack7z.Checked = settings["pack"] == "1";
             FillPresets(settings["profile"] == "RAW only (any disk)" ? "Unknown disk" : settings["profile"] == "PC-98 / FM Towns 1.2M" ? "PC-98 1.2M" : settings["profile"]);
             int k;
             if (int.TryParse(settings["drive"], out k) && k >= 0 && k < 2) sourceBox.SelectedIndex = k;
@@ -814,7 +822,7 @@ namespace KryoFluxGui
         {
             settings["dtc"] = dtcPath.Text; settings["folder"] = readFolder.Text;
             settings["drive"] = DriveIndex.ToString(); settings["destination"] = wantedTarget;
-            settings["savelog"] = saveLog.Checked ? "1" : "0"; settings["pack"] = pack7z.Checked ? "1" : "0";
+            settings["savelog"] = saveLog.Checked ? "1" : "0"; settings["sound"] = sound.Checked ? "1" : "0"; settings["pack"] = pack7z.Checked ? "1" : "0";
             settings["profile"] = presetBox.Text;
             settings["revolutions"] = revolutions.Value.ToString(); settings["rereadrevs"] = rereadRevs.Value.ToString();
             settings["verify"] = verify.Checked ? "1" : "0"; settings["compare"] = compareAfter.Checked ? "1" : "0";
@@ -857,18 +865,19 @@ namespace KryoFluxGui
             applied = p;
             if (FromDrive && (p.Drive == 0 || p.Drive == 1)) sourceBox.SelectedIndex = p.Drive;
             imageType.Text = p.ImageType; sectorSize.Text = p.SectorSize; sectorCount.Text = p.SectorCount; rpm.Text = p.Rpm;
-            trackStep.Text = p.TrackStep; sideBox.Text = p.Side; extra.Text = p.Extra;
+            trackStep.Text = p.TrackStep; sideBox.SelectedIndex = PresetSides(p) + 1; extra.Text = p.Extra;
             FillTargets(); // the extension can change alone
             startTrack.Value = Limit(p.Start, 0, 83); endTrack.Value = Limit(p.End, 0, 83);
             revolutions.Value = Limit(p.Revolutions, 1, 50); readDensity.SelectedIndex = p.Density == 1 ? 1 : 0;
 
             ChooseKind();
             SetWrittenTracks();
+            // The preset chooses the sides here, then these boxes decide. Only "Automatic" looks at the preset again.
+            writeSide.SelectedIndex = saved ? Limit(p.WriteSide + 1, 0, 3) : PresetSides(p) + 1;
             // A built-in preset keeps what the user has set here, but not what comes from a saved one.
             if (saved || before)
             {
                 writeDensity.SelectedIndex = p.WriteDensity == 1 ? 1 : 0;
-                writeSide.SelectedIndex = Limit(p.WriteSide + 1, 0, 3);
                 verify.Checked = p.Verify; compareAfter.Checked = p.Compare;
             }
             PresetFormat = null;
@@ -883,6 +892,59 @@ namespace KryoFluxGui
             if (drive >= 0 && drive < FileItem && int.TryParse(settings["kind" + drive], out kind) && kind >= 0 && kind < driveKind.Items.Count) driveKind.SelectedIndex = kind;
             else if (applied != null && applied.DriveKind >= 0) driveKind.SelectedIndex = Limit(applied.DriveKind, 0, driveKind.Items.Count - 1);
             else if (applied != null && Array.IndexOf(applied.Kinds, driveKind.SelectedIndex) < 0) driveKind.SelectedIndex = applied.Kinds[0];
+        }
+
+        enum Range { Start, End, Only, OnlySide, All }
+
+        /// <summary>Right click on a track of the map: the tracks to read or to write, for the page that is open.</summary>
+        ContextMenuStrip TrackMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add(""); // without items the menu would not open the first time
+            menu.Opening += delegate(object o, System.ComponentModel.CancelEventArgs e)
+            {
+                int key = map.KeyAt(map.PointToClient(Cursor.Position));
+                e.Cancel = key < 0 || !FillTrackMenu(menu, key);
+            };
+            return menu;
+        }
+
+        bool FillTrackMenu(ContextMenuStrip menu, int key)
+        {
+            bool write = tabs.SelectedIndex == 1;
+            if (tabs.SelectedIndex > 1 || !(write ? writeStart : startTrack).Enabled) return false;
+            string what = write ? "Write" : "Read";
+            menu.Items.Clear();
+            menu.Items.Add(string.Format("{0} from track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Start, key); });
+            menu.Items.Add(string.Format("{0} up to track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.End, key); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(string.Format("{0} only track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Only, key); });
+            menu.Items.Add(string.Format("{0} only track {1:00}, side {2}", what, key / 2, key % 2), null, delegate { ChooseTracks(Range.OnlySide, key); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("All the tracks of the preset", null, delegate { ChooseTracks(Range.All, key); });
+            return true;
+        }
+
+        void ChooseTracks(Range range, int key)
+        {
+            bool write = tabs.SelectedIndex == 1;
+            NumericUpDown first = write ? writeStart : startTrack, last = write ? writeEnd : endTrack;
+            ComboBox side = write ? writeSide : sideBox;
+            int t = key / 2;
+            if (range == Range.All)
+            {
+                if (applied == null) return;
+                if (write) SetWrittenTracks(); else { first.Value = Limit(applied.Start, 0, 83); last.Value = Limit(applied.End, 0, 83); }
+                side.SelectedIndex = write && applied.Base != "" ? Limit(applied.WriteSide + 1, 0, 3) : PresetSides(applied) + 1;
+            }
+            else
+            {
+                if (range != Range.End) first.Value = t;
+                if (range != Range.Start || last.Value < t) last.Value = t;
+                if (first.Value > t) first.Value = t;
+                if (range == Range.OnlySide) side.SelectedIndex = key % 2 + 1;
+            }
+            SetStatus(string.Format("{0}: tracks {1}-{2}, sides {3}.", write ? "Write" : "Read", first.Value, last.Value, side.Text));
         }
 
         void SetWrittenTracks()
@@ -907,12 +969,29 @@ namespace KryoFluxGui
             // The last track of the image is counted on the drive, so it depends on the track step.
             int last;
             if (applied != null && (trackStep.Text == "2") != (applied.TrackStep == "2") && int.TryParse(p.ImageEnd, out last)) p.ImageEnd = (trackStep.Text == "2" ? last * 2 : last / 2).ToString();
-            p.TrackStep = trackStep.Text; p.Side = sideBox.Text; p.Extra = extra.Text.Trim();
+            p.TrackStep = trackStep.Text; p.Side = sideBox.SelectedIndex <= 0 ? p.Side : sideBox.SelectedIndex < 3 ? sideBox.Text : BothSides(); p.Extra = extra.Text.Trim();
             p.Start = (int)startTrack.Value; p.End = (int)endTrack.Value; p.Revolutions = (int)revolutions.Value; p.Density = readDensity.SelectedIndex;
             if (p.ImageType != "") p.Extension = ImageExtension(p.ImageType);
             foreach (string v in new string[] { p.ImageType, p.SectorSize, p.SectorCount, p.Rpm })
                 if (!System.Text.RegularExpressions.Regex.IsMatch(v, @"^[+-]?[0-9]*a?$")) throw new ArgumentException("Invalid option value: " + v);
             return p;
+        }
+
+        /// <summary>The sides of a preset: 0, 1, 2 for both, -1 when it does not say.</summary>
+        static int PresetSides(Profile p)
+        {
+            return p == null || p.ImageType == "" && p.Side == "" ? -1 : p.Side == "0" ? 0 : p.Side == "1" ? 1 : 2;
+        }
+
+        int WrittenSides { get { return writeSide.SelectedIndex > 0 ? writeSide.SelectedIndex - 1 : PresetSides(applied); } }
+
+        /// <summary>The -g value for both sides: DTC needs it only for the single sided image types, which then become two images.</summary>
+        string BothSides()
+        {
+            if (applied == null) return "";
+            string name = applied.Base != "" ? applied.Base : applied.Name;
+            Profile from = Profile.BuiltIn().Find(delegate(Profile b) { return b.Name == name; });
+            return from == null || from.Side == "" ? "" : "2";
         }
 
         /// <summary>Name typed in the preset box, refused when empty or used by a built-in preset.</summary>
@@ -995,6 +1074,9 @@ namespace KryoFluxGui
             return e is IOException || e is InvalidDataException || e is ArgumentException || e is UnauthorizedAccessException || e is NotSupportedException || e is System.ComponentModel.Win32Exception;
         }
 
+        /// <summary>The work on a disk has ended, well or with problems. Not used when the user stops it: they are already at the computer.</summary>
+        void Ring(bool good) { if (sound.Checked) PlaySound(good); }
+
         void SetStatus(string s) { status.Text = s.Replace("\r\n", "  "); }
 
         void Log(string s)
@@ -1013,6 +1095,7 @@ namespace KryoFluxGui
             if (!FromDrive) foreach (Control c in driveOnly) c.Enabled = false;
             Conversion to = readTarget.SelectedItem as Conversion;
             if (ReadTarget != "image") foreach (Control c in imageOnly) c.Enabled = false;
+            if (!FromDrive && ReadTarget != "image") sideBox.Enabled = false;
             if (FromImage) foreach (Control c in readOnly) c.Enabled = false;
             if (to == null) readTarget.Enabled = readButton.Enabled = false;
             readButton.Text = FromDrive ? "Read disk" : "Create image";
@@ -1254,7 +1337,7 @@ namespace KryoFluxGui
                     foreach (string f in new string[] { image, output + "_s0" + p.Extension, output + "_s1" + p.Extension })
                         if (File.Exists(f)) throw new IOException("The image already exists: " + f);
                 if (converted != null && File.Exists(converted)) throw new IOException("The image already exists: " + converted);
-                string args = Dtc.ReadCommand(p, Path.Combine(folder, "track"), image, DriveIndex);
+                string args = Dtc.ReadCommand(p, Path.Combine(folder, "track"), image, DriveIndex, p.Side == "0" ? 0 : p.Side == "1" ? 1 : 2);
                 if (!File.Exists(dtcPath.Text)) throw new FileNotFoundException("Choose DTC.exe in the Settings page first.");
                 Directory.CreateDirectory(folder);
                 if (stage != null) Directory.CreateDirectory(stage);
@@ -1405,7 +1488,9 @@ namespace KryoFluxGui
                 if (stopped) s = "Stopped. " + s;
                 else if (files == 0) s = "Nothing was read. " + (failed ? reason : "");
                 SetStatus(s);
+                if (!stopped && files == 0) Ring(false);
                 if (stopped || files == 0) return;
+                bool good = map.Count(TrackState.Bad) == 0;
                 string result = null, problem = "", now = folder, old = packedFolder; DiskSource disk = null; Volume v = null; Exception failure = null, unpacked = null;
                 if (archive != null) SetStatus("Creating the 7z archive...");
                 Background(delegate
@@ -1442,6 +1527,7 @@ namespace KryoFluxGui
                     if (unpacked != null)
                         failure = new IOException((now == folder ? "The 7z archive was not created, the RAW files are in their folder: " : "The 7z archive is ready, but the folder of the RAW files could not be deleted: ")
                             + unpacked.Message + (failure == null ? "" : "\r\n\r\n" + failure.Message));
+                    Ring(good && e == null && failure == null);
                     if (e != null || failure != null) { Fail(e ?? failure); return; }
                     if (converted == null) SetBusy(false); else EndConvert(null, result, archive ?? converted);
                     SetStatus((result == null ? "" : result + " ") + s);
@@ -1941,13 +2027,14 @@ namespace KryoFluxGui
             Profile p = CurrentProfile();
             p.ImageType = ""; p.Start = ranges[i][0]; p.End = Reachable(DriveIndex, ranges[i][1]); p.Revolutions = (int)rereadRevs.Value;
             if (p.Start > p.End) { RereadNext(folder, temp, ranges, i + 1); return; }
-            Guard(delegate { RunDtc(Dtc.ReadCommand(p, Path.Combine(temp, "track"), null, DriveIndex), null, delegate { RereadNext(folder, temp, ranges, i + 1); }); });
+            Guard(delegate { RunDtc(Dtc.ReadCommand(p, Path.Combine(temp, "track"), null, DriveIndex, WrittenSide(folder, 2)), null, delegate { RereadNext(folder, temp, ranges, i + 1); }); });
         }
 
         /// <summary>Keeps the better capture of each track; the replaced one is moved aside, never deleted.</summary>
         void MergeReread(string folder, string temp)
         {
             int better = 0, seen = 0;
+            bool stopped = stopping;
             string saved = "";
             Background(delegate
             {
@@ -1982,9 +2069,10 @@ namespace KryoFluxGui
                 }
             }, delegate(Exception e)
             {
-                if (e != null) { Fail(e); return; }
+                if (e != null) { if (!stopped) Ring(false); Fail(e); return; }
                 LoadDump(folder, true, delegate
                 {
+                    if (!stopped) Ring(seen > 0 && saved == "" && map.Count(TrackState.Bad) == 0);
                     SetStatus(string.Format("Re-read {0} tracks, improved {1}. ", seen, better) + Summary() + saved);
                 });
             });
@@ -2015,7 +2103,7 @@ namespace KryoFluxGui
                 Conversion c = writeDrive.SelectedItem as Conversion;
                 if (c != null) { if (c.Target == "raw") ImageToRaw(source); else ConvertImage(source, c.Target); return; }
                 if (writeStart.Value > writeEnd.Value) throw new ArgumentException("The first track is after the last one.");
-                Write(source, null, simulate, (int)writeStart.Value, (int)writeEnd.Value, writeSide.SelectedIndex - 1);
+                Write(source, null, simulate, (int)writeStart.Value, (int)writeEnd.Value, WrittenSides);
             });
         }
 
@@ -2027,9 +2115,13 @@ namespace KryoFluxGui
                 if (f == null) throw new ArgumentException("Choose a preset with a disk format.");
                 int kind = driveKind.SelectedIndex;
                 f.CheckDrive(kind);
-                // Old data after the last track is erased too, as far as the drive is allowed to go.
-                int last = f.LastTrack(kind);
-                Write(null, f, simulate, 0, kind == 2 ? last : Math.Max(last, (int)writeEnd.Value), -1);
+                if (writeStart.Value > writeEnd.Value) throw new ArgumentException("The first track is after the last one.");
+                // Old data after the last track is erased too, as far as the drive is allowed to go, unless the user wants less.
+                int last = f.LastTrack(kind), end = (int)writeEnd.Value;
+                if (kind == 2) end = Math.Min(last, end);
+                else if (applied == null || end == applied.LastWritten(kind)) end = Math.Max(last, end);
+                if (writeStart.Value > end) throw new ArgumentException(string.Format("This format ends at track {0}.", last));
+                Write(null, f, simulate, (int)writeStart.Value, end, WrittenSides);
             });
         }
 
@@ -2056,8 +2148,11 @@ namespace KryoFluxGui
                 end = Reachable(drive, end);
                 if (start > end) throw new ArgumentException("This drive cannot reach these tracks.");
             }
-            if (!simulate && Ask.Show(string.Format("EVERYTHING on the disk in drive {0} will be erased.\r\n\r\n{1}\r\nDrive type: {2}\r\nTracks: {3}-{4}{6}\r\n\r\n{5} the disk?", driveName,
-                format != null ? "Format: " + format.Name : "Image: " + ShownName(ext == ".raw" ? Path.GetDirectoryName(source) : source), driveKind.Text, start, end, format != null ? "Format" : "Write", cut),
+            string part = side == 0 || side == 1 ? "side " + side + " of " : "";
+            if (start > 0 || cut == "" && end < (format != null ? format.LastTrack(driveKind.SelectedIndex) : applied != null ? applied.LastWritten(driveKind.SelectedIndex) : 0))
+                part = (start == end ? "track " + start : string.Format("tracks {0}-{1}", start, end)) + (part == "" ? " of " : ", " + part);
+            if (!simulate && Ask.Show(string.Format("EVERYTHING on {7}the disk in drive {0} will be erased.\r\n\r\n{1}\r\nDrive type: {2}\r\nTracks: {3}-{4}{6}\r\n\r\n{5} the disk?", driveName,
+                format != null ? "Format: " + format.Name : "Image: " + ShownName(ext == ".raw" ? Path.GetDirectoryName(source) : source), driveKind.Text, start, end, format != null ? "Format" : "Write", cut, part),
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             StoreSettings();
             map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear(); dumpFolder = "";
@@ -2077,10 +2172,22 @@ namespace KryoFluxGui
                     source = Path.Combine(folder, "empty" + format.Extension);
                     File.WriteAllBytes(source, format.Create(DateTime.Now, Environment.TickCount));
                 }
+                if (ext == ".raw")
+                {
+                    string moved = TempFiles.NewFolder("write");
+                    if (Mac.MoveIndexes(raw, moved)) raw = moved;
+                }
                 if (type == 4 && ext != ".raw")
                 {
                     CellDisk d = ImageConvert.Load(source, format == null ? mac : format.Mac);
                     DiskConvert.SaveStreams(d, raw, rpmNow, StepFor(d, kind));
+                    // A single sided disk can go on side 1 too, and an empty one on both.
+                    if (d.Heads == 1 && (side == 1 || side == 2 && format != null))
+                        foreach (string f in DiskConvert.FindTracks(raw).Values)
+                        {
+                            File.Copy(f, f.Substring(0, f.Length - 5) + "1.raw");
+                            if (side == 1) File.Delete(f);
+                        }
                 }
                 if (simulate)
                 {
@@ -2124,12 +2231,13 @@ namespace KryoFluxGui
             if (outputFailed || bad > 0 || written == 0 || code != 0)
             {
                 string m = string.Format("The disk was not {0} correctly (tracks with errors: {1}). See the log.", writeWord, bad);
-                SetStatus(m);
+                SetStatus(m); Ring(false);
                 Ask.Show(m, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             if (raw == null || !compareAfter.Checked)
             {
+                Ring(true);
                 SetStatus(string.Format("Disk {0}: {1} tracks, {2} verified by DTC.", writeWord, written, map.Count(TrackState.Verified)));
                 return;
             }
@@ -2139,25 +2247,42 @@ namespace KryoFluxGui
                 Directory.CreateDirectory(back);
                 Profile p = new Profile(); p.Start = start; p.End = end; p.Revolutions = 3; p.Density = writeDensity.SelectedIndex;
                 map.Clear(); dumpFolder = back;
-                RunDtc(Dtc.ReadCommand(p, Path.Combine(back, "track"), null, drive), back, delegate { Compare(raw, back, start, end, side); });
+                RunDtc(Dtc.ReadCommand(p, Path.Combine(back, "track"), null, drive, side == 2 ? 2 : WrittenSide(raw, side)), back, delegate { Compare(raw, back, start, end, side); });
             });
+        }
+
+        /// <summary>The only side that a dump has, 2 for both: the other one does not need to be read.</summary>
+        static int WrittenSide(string raw, int side)
+        {
+            if (side == 0 || side == 1) return side;
+            bool[] has = new bool[2];
+            foreach (int key in DiskConvert.FindTracks(raw).Keys) has[key % 2] = true;
+            return has[0] && has[1] ? 2 : has[1] ? 1 : 0;
         }
 
         void Compare(string raw, string back, int start, int end, int side)
         {
             if (stopping) { SetStatus("Disk " + writeWord + ", but the comparison was interrupted."); return; }
-            List<string> diff = null; int n = 0;
+            List<string> diff = null; int n = 0, left = 0;
+            // With "0 + 1" DTC erases a side that has no data in the source.
+            int only = WrittenSide(raw, side), blank = side == 2 && only != 2 ? 1 - only : -1;
             SetStatus("Comparing sectors...");
-            Background(delegate { diff = DiskConvert.CompareStreams(raw, back, start, end, side, out n); }, delegate(Exception e)
+            Background(delegate
             {
+                diff = DiskConvert.CompareStreams(raw, back, start, end, side, out n);
+                if (blank >= 0) left = DiskConvert.CountSectors(back, blank, start, end);
+            }, delegate(Exception e)
+            {
+                Ring(e == null && diff.Count == 0 && left == 0);
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
                 string m;
                 if (n == 0) m = "Disk written. The source has no known sectors, so there was nothing to compare.";
                 else if (diff.Count == 0) m = string.Format("Disk {0} and compared: all {1} sectors match.", writeWord, n);
                 else m = string.Format("The disk differs from the image in {0} sectors of {1}: {2}", diff.Count, n, string.Join(", ", diff.GetRange(0, Math.Min(30, diff.Count)).ToArray()));
+                if (blank >= 0) m += left == 0 ? string.Format(" Side {0} is blank.", blank) : string.Format(" Side {0} was not erased: it still has {1} sectors.", blank, left);
                 Log(m); SetStatus(m);
-                if (diff.Count > 0) Ask.Show(m, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (diff.Count > 0 || left > 0) Ask.Show(m, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             });
         }
 
@@ -2280,13 +2405,14 @@ namespace KryoFluxGui
             int data, sectors = DiskConvert.TrimmedSectors(source, out data);
             if (data > 0 && Ask.Show(string.Format("{0} of the {1} sectors to remove contain data. The original image is not changed.\r\n\r\nSave the trimmed copy anyway?", data, sectors),
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            bool pc98 = new FileInfo(source).Length == Geometry.Pc98LongBytes;
+            long size = new FileInfo(source).Length;
+            int cylinders = size == Geometry.Pc98LongBytes ? 77 : DiskConvert.IsLongAdf(source, size) ? 80 : 0;
             string ext = Path.GetExtension(source);
             if (ext.ToLowerInvariant() == ".adm") ext = ".ads"; // only 160K are left
-            string output = AskSave("Disk image|*" + ext, Path.Combine(OutputFolder(source), Path.GetFileNameWithoutExtension(source) + (pc98 ? " 77" : " trimmed") + ext));
+            string output = AskSave("Disk image|*" + ext, Path.Combine(OutputFolder(source), Path.GetFileNameWithoutExtension(source) + (cylinders > 0 ? " " + cylinders : " trimmed") + ext));
             if (output == null) return;
             DiskConvert.Trim(source, output);
-            string m = (pc98 ? "Copy with 77 cylinders saved: " : string.Format("Copy of {0}K saved: ", new FileInfo(output).Length / 1024)) + Path.GetFileName(output) + (data > 0 ? string.Format(" ({0} sectors with data left out)", data) : "");
+            string m = (cylinders > 0 ? "Copy with " + cylinders + " cylinders saved: " : string.Format("Copy of {0}K saved: ", new FileInfo(output).Length / 1024)) + Path.GetFileName(output) + (data > 0 ? string.Format(" ({0} sectors with data left out)", data) : "");
             Log(output); Log(m); SetStatus(m);
         }
 

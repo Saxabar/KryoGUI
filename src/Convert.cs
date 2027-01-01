@@ -39,6 +39,14 @@ namespace KryoFluxGui
         /// <summary>The same disk when DTC saved 80 cylinders.</summary>
         public const int Pc98LongBytes = 80 * 2 * 8 * 1024;
 
+        /// <summary>Size of the first 80 cylinders of an Amiga image that has 81 to 84 of them, 0 for any other size.</summary>
+        public static int LongAmiga(long size)
+        {
+            foreach (int cylinder in new int[] { 2 * 11 * 512, 2 * 22 * 512 })
+                if (size % cylinder == 0 && size > 80 * cylinder && size <= 84 * cylinder) return 80 * cylinder;
+            return 0;
+        }
+
         /// <summary>
         /// Acorn Archimedes images share the .adf extension with the Amiga ones: only the size tells them apart.
         /// Null when the file is something else.
@@ -550,12 +558,14 @@ namespace KryoFluxGui
 
         /// <summary>
         /// Length of an image without what is after the end of its disk, 0 when there is nothing to remove: the last 3 cylinders of
-        /// a PC-98 or X68000 image, or the tracks that a BBC disk does not have.
+        /// a PC-98 or X68000 image, the cylinders after the 80th of an Amiga one, or the tracks that a BBC disk does not have.
         /// </summary>
         public static int TrimTo(string path, byte[] b)
         {
             if (b.Length == Geometry.Pc98LongBytes) return Geometry.Pc98Bytes;
-            int size = 0;
+            int size = IsLongAdf(path, b.Length) ? Geometry.LongAmiga(b.Length) : 0;
+            // The root block is in the middle of the volume: there it tells that the files use all the cylinders.
+            if (size > 0) return !AmigaRoot(b, size / 2) && AmigaRoot(b, b.Length / 2) ? 0 : size;
             if (DiskSource.IsBbcAdfsImage(b)) { if (b.Length <= 327680 && BbcSectors(b) == 640) size = 163840; }
             else
             {
@@ -565,11 +575,18 @@ namespace KryoFluxGui
             return size < b.Length ? size : 0;
         }
 
+        public static bool IsLongAdf(string path, long size)
+        {
+            return path.EndsWith(".adf", StringComparison.OrdinalIgnoreCase) && Geometry.LongAmiga(size) > 0;
+        }
+
+        internal static bool AmigaRoot(byte[] b, int at) { return b[at + 3] == 2 && b[at + 511] == 1; }
+
         /// <summary>Sectors that a trim removes, and how many of them have data. A sector of equal bytes is empty.</summary>
         public static int TrimmedSectors(string path, out int data)
         {
             byte[] b = File.ReadAllBytes(path);
-            int from = TrimTo(path, b), size = b.Length == Geometry.Pc98LongBytes ? 1024 : 256, n = 0;
+            int from = TrimTo(path, b), size = b.Length == Geometry.Pc98LongBytes ? 1024 : IsLongAdf(path, b.Length) ? 512 : 256, n = 0;
             data = 0;
             if (from == 0) throw new InvalidDataException("There is nothing to trim: this image is not longer than its disk.");
             for (int i = from; i < b.Length; i += size, n++) if (!Uniform(b, i, Math.Min(size, b.Length - i))) data++;
@@ -656,6 +673,15 @@ namespace KryoFluxGui
                 }
             }
             return diff;
+        }
+
+        /// <summary>The sectors of any known format found on one side of a dump, good or not.</summary>
+        public static int CountSectors(string folder, int side, int start, int end)
+        {
+            int n = 0;
+            foreach (KeyValuePair<int, string> f in FindTracks(folder))
+                if (f.Key % 2 == side && f.Key / 2 >= start && f.Key / 2 <= end) n += Mfm.Analyse(FluxStream.Load(f.Value)).Best().Count;
+            return n;
         }
 
         static bool Same(byte[] a, byte[] b)

@@ -128,8 +128,9 @@ namespace KryoFluxGui
                 }
             }
             float x = 4; int y = Height - Font.Height - 5;
-            foreach (TrackState s in new TrackState[] { TrackState.Good, TrackState.Unstable, TrackState.Bad, TrackState.Captured, TrackState.Written, TrackState.Unformatted })
+            foreach (TrackState s in new TrackState[] { TrackState.Good, TrackState.Unstable, TrackState.Bad, TrackState.Captured, TrackState.Written, TrackState.Unformatted, TrackState.Active })
             {
+                if (s == TrackState.Active && Count(s) == 0) continue; // only while DTC works
                 using (Brush b = new SolidBrush(ColorOf(s))) g.FillRectangle(b, x, y + 2, 10, 10);
                 string t = NameOf(s) + " " + Count(s);
                 g.DrawString(t, Font, SystemBrushes.ControlText, x + 12, y);
@@ -140,8 +141,15 @@ namespace KryoFluxGui
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            for (int k = 0; k < state.Length; k++)
-                if (CellAt(k).Contains(e.Location)) { Select(k); return; }
+            int k = KeyAt(e.Location);
+            if (k >= 0) Select(k);
+        }
+
+        /// <summary>The track at a point, -1 when there is none.</summary>
+        public int KeyAt(Point p)
+        {
+            for (int k = 0; k < state.Length; k++) if (CellAt(k).Contains(p)) return k;
+            return -1;
         }
 
         public void Select(int key)

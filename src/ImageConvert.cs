@@ -202,6 +202,14 @@ namespace KryoFluxGui
                 preset = "Amiga ADF";
                 return (size == 901120 ? "Amiga 880K" : "Amiga, high density") + ": it can be written to a disk, but not converted.";
             }
+            if (DiskConvert.IsLongAdf(path, size))
+            {
+                preset = "Amiga ADF";
+                int standard = Geometry.LongAmiga(size);
+                if (DiskConvert.TrimTo(path, File.ReadAllBytes(path)) > 0) targets = new string[] { "trim" };
+                return (standard == 901120 ? "Amiga" : "Amiga, high density") + ", " + size / (standard / 80) + " cylinders instead of 80: it can be written to a disk as it is"
+                    + (targets.Length > 0 ? ", or trimmed." : ". Its files use all the cylinders, so it cannot be trimmed.");
+            }
             if (!HasCells(path))
             {
                 byte[] b = File.ReadAllBytes(path);

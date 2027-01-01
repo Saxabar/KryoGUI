@@ -118,6 +118,9 @@ namespace KryoFluxGui
         public static byte[] BuildImage(IEnumerable<Dictionary<int, TrackAnalysis>> readings, int heads, out string msg, out int missing)
         {
             Dictionary<int, Sector> all = new Dictionary<int, Sector>();
+            // A disk of 400K can be on side 1, when only that side was read.
+            bool other = heads == 1;
+            foreach (Dictionary<int, TrackAnalysis> an in readings) foreach (int key in an.Keys) if (key % 2 == 0) other = false;
             foreach (Dictionary<int, TrackAnalysis> an in readings)
                 foreach (KeyValuePair<int, TrackAnalysis> t in an)
                 {
@@ -125,7 +128,7 @@ namespace KryoFluxGui
                     foreach (Sector s in t.Value.Best().Values)
                     {
                         Sector old;
-                        if (s.C != t.Key / 2 || s.H != t.Key % 2 || s.C >= Cylinders || s.R >= SectorsOf(s.C)) continue;
+                        if (s.C != t.Key / 2 || (other ? s.H != 0 : s.H != t.Key % 2) || s.C >= Cylinders || s.R >= SectorsOf(s.C)) continue;
                         if (!all.TryGetValue(s.Key, out old) || !old.DataOk && (s.DataOk || old.Data == null)) all[s.Key] = s;
                     }
                 }
@@ -145,6 +148,67 @@ namespace KryoFluxGui
             msg = string.Format("Image created: Macintosh {0}K.", 400 * heads);
             if (missing > 0) msg += Environment.NewLine + string.Format("Damaged or missing sectors: {0} ({1})", missing, string.Join(", ", bad.ToArray()));
             return image;
+        }
+
+        // ---------------------------------------------------------------- copying a dump
+
+        /// <summary>
+        /// A Mac ignores the index, so a sector can be across it, and DTC would break it there: it writes one revolution from
+        /// index to index. The same pulses are saved with the index moved to the middle of the widest gap between two
+        /// sectors. False when the dump has no Mac tracks: nothing is written then.
+        /// </summary>
+        public static bool MoveIndexes(string folder, string output)
+        {
+            SortedDictionary<int, string> files = DiskConvert.FindTracks(folder);
+            Dictionary<int, byte[]> moved = new Dictionary<int, byte[]>();
+            int seen = 0; bool mac = false;
+            foreach (KeyValuePair<int, string> f in files)
+            {
+                if (!mac && ++seen > 8) return false;
+                FluxStream s = FluxStream.Load(f.Value);
+                TrackAnalysis a = Analyse(s);
+                mac |= a.Mac;
+                double[] index = a.Mac ? MovedIndex(s, a) : null;
+                if (index != null) moved[f.Key] = FluxStream.Build(s.Flux, index);
+            }
+            if (moved.Count == 0) return false;
+            Directory.CreateDirectory(output);
+            foreach (KeyValuePair<int, string> f in files)
+            {
+                string to = Path.Combine(output, string.Format("track{0:00}.{1}.raw", f.Key / 2, f.Key % 2));
+                if (moved.ContainsKey(f.Key)) File.WriteAllBytes(to, moved[f.Key]); else File.Copy(f.Value, to);
+            }
+            return true;
+        }
+
+        /// <summary>The new index positions, null when no sector is across the old ones or there is no gap to use.</summary>
+        static double[] MovedIndex(FluxStream s, TrackAnalysis a)
+        {
+            if (s.IndexTime.Length < 2) return null;
+            double mark = 24 * a.CellUs * FluxStream.TicksPerUs, turn = (s.IndexTime[s.IndexTime.Length - 1] - s.IndexTime[0]) / (s.IndexTime.Length - 1), widest = 0, shift = 0;
+            bool across = false;
+            List<double> gaps = new List<double>();
+            for (int i = 0; i < a.Sectors.Count; i++)
+            {
+                Sector q = a.Sectors[i];
+                foreach (double x in s.IndexTime) across |= x > q.Start - 2 * mark && x < q.End + mark;
+                if (i + 1 == a.Sectors.Count || q.Data == null) continue;
+                double from = q.End + mark, to = a.Sectors[i + 1].Start - 2 * mark, middle = (from + to) / 2;
+                if (to <= from) continue;
+                gaps.Add(middle);
+                if (to - from > widest && middle >= s.IndexTime[0] && middle < s.IndexTime[0] + turn) { widest = to - from; shift = middle - s.IndexTime[0]; }
+            }
+            if (!across || widest == 0) return null;
+            double total = 0;
+            foreach (int f in s.Flux) total += f;
+            List<double> l = new List<double>();
+            foreach (double x in s.IndexTime)
+            {
+                double at = x + shift, best = at;
+                foreach (double g in gaps) if (Math.Abs(g - at) < turn / 100 && (best == at || Math.Abs(g - at) < Math.Abs(best - at))) best = g;
+                if (best < total) l.Add(best);
+            }
+            return l.Count < 2 ? null : l.ToArray();
         }
 
         // ---------------------------------------------------------------- encoding

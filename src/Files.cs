@@ -236,7 +236,7 @@ namespace KryoFluxGui
                 if (image != null)
                 {
                     // Atari ST images with 11 sectors have the same size.
-                    int n = image.Length == 901120 ? 11 : image.Length == 1802240 ? 22 : 0, root = image.Length / 2;
+                    int extra = Geometry.LongAmiga(image.Length), size = extra > 0 ? extra : image.Length, n = size == 901120 ? 11 : size == 1802240 ? 22 : 0, root = size / 2;
                     return n > 0 && (image[0] == 'D' && image[1] == 'O' && image[2] == 'S' || image[root + 3] == 2 && image[root + 511] == 1) ? n : 0;
                 }
                 if (Live && !done.Contains(0)) return 0;

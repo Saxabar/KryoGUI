@@ -104,6 +104,13 @@ The code is limited to C# 5, the newest version that compiler supports.
   MSX, Atari ST 360K and 720K, SAM Coupe 800K, Amiga 880K (`Amiga ADF` for OFS, `Amiga ADF (FFS)` for FFS), PC-98 1.2M, 720K
   and 640K, FM Towns 1.2M, Macintosh 400K (MFS), 800K and 1.44M (HFS), Apple II 3.5" 800K (ProDOS). The disks are not bootable.
   Those of the PC-98 and FM Towns can be written in a 5.25" 1.2M drive or in a 3.5" one. The two verification check boxes apply here too.
+- **Choosing the tracks**: right click a track of the map, with the Read or Write page open, to start or end there or to take only that
+  track, on both sides or on one. Reading, writing, formatting and verification follow it. A track is the smallest part that can be written.
+- **RAW dumps of Mac disks** (400K and 800K): a Mac ignores the index, so a sector can be across it and would be broken where the written
+  track starts and ends. Before writing, the start of those tracks is moved to the gap between two sectors; the pulses stay the same.
+  The dump is not changed, and the dumps of the other systems are written as they are.
+- **Sides** (Read and Write): the preset sets it, then only this box decides which sides are read, written, formatted and verified.
+  `Automatic` follows the preset. With `0 + 1`, writing a single sided image also erases side 1.
 - **Simulate**: the analysis-only run described in the KryoFlux manual (`-m1`). It does not use the board.
 - **Destination** (in the Read page): only what suits the preset. The RAW files alone, the image of the preset (IMG, XDF,
   ADF, D64, G64...), HFE for PC-type disks, D88 for PC-type and Japanese disks, IMD for any disk with MFM or FM sectors, PO and 2MG for Apple II, APD for Archimedes, DUF for X68000. When reading a disk the RAW files are always
@@ -151,9 +158,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   sector images; 2MG to PO and back. DIM images with 9 sectors of 1024 bytes (2HS and
   2HDE) and FDI images of the ZX Spectrum keep the number and the state of every sector: they can be written, and become HFE, D88 and IMD.
   A normal TR-DOS disk becomes a TRD image, and a TRD image becomes HFE, D88 and IMD. An SCL image, which has only the files, is put on a 640K disk and does the same.
-  Amiga ADF, IPF and G64 are not converted.
+  Amiga ADF, IPF and G64 are not converted; an ADF with more than 80 cylinders can be trimmed.
 - **Trim** (one of the destinations of the Write page): saves a copy of an image without what is after the end of its disk: the last 3 cylinders of an
-  80-cylinder PC-98 or X68000 image, or the tracks that a BBC disk does not have (a 160K ADFS or a 40-track DFS disk in a longer image). It
+  80-cylinder PC-98 or X68000 image, the cylinders after the 80th of an Amiga ADF (some copy programs format 82 of them), or the tracks that a BBC disk does not have (a 160K ADFS or a 40-track DFS disk in a longer image). It
   warns when they contain data. The original is never changed.
 
 ## Limits
@@ -169,6 +176,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 - IMG files cannot hold copy protections. HFE files lose weak bits.
 - What Analyze, the Files page, writing and archives need is kept in `%TEMP%\KryoGUI` and deleted when the program
   closes. To keep a reading use Read disk, which saves it in the folder of the Read page.
+- **Sound** (at the bottom of the window): plays a sound when a disk has been read, written or formatted: two soft notes when all is well,
+  a low "boing" when there are tracks with errors, different sectors or other problems.
 - **Save log** (at the bottom of the window): saves the log of every disk read or written, as the standard program does: the command
   with all its options (the files without their folder), then the output of DTC. The log of a reading (`<disk name>.log`) is in the folder of its RAW files, the one of a
   written disk (`<image> write.log`) next to its image, or next to the archive that holds it. The other operations are only shown in the window.
