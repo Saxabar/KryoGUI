@@ -33,6 +33,7 @@ namespace KryoFluxGui
 
         // State of the running operation
         bool busy, dtcRunning, stopping;
+        string purpose = "";           // why some tracks of a floppy are read, shown before their state
         int stopRequestedAt;
         Action<int> onExit;            // called on the UI thread when DTC ends
         string liveFolder;             // dump folder analysed track by track while reading
@@ -755,6 +756,10 @@ namespace KryoFluxGui
                 List<int[]> ranges = new List<int[]>();
                 foreach (int c in cylinders)
                     if (ranges.Count > 0 && c <= ranges[ranges.Count - 1][1] + 3) ranges[ranges.Count - 1][1] = c; else ranges.Add(new int[] { c, c });
+                // Only some tracks are read, often from the middle of the disk, where Amiga ones keep their directory.
+                string parts = string.Join(", ", ranges.ConvertAll(delegate(int[] r) { return r[0] == r[1] ? r[0].ToString("00") : string.Format("{0:00}-{1:00}", r[0], r[1]); }).ToArray());
+                Log((again ? "Reading again damaged tracks that hold files: " : volume == null ? "Reading the tracks that hold the list of the files: " : "Reading the tracks that hold the files: ") + parts);
+                purpose = again ? "Damaged tracks again - " : volume == null ? "List of the files - " : "Files - ";
                 string folder = NewSubfolder(filesDisk.Folder, again ? "reread" : "read");
                 Directory.CreateDirectory(folder);
                 ReadRanges(folder, ranges, 0, again ? (int)rereadRevs.Value : 2, delegate
@@ -771,7 +776,7 @@ namespace KryoFluxGui
         /// <summary>Reads cylinders of the disk being listed. next runs only when DTC could work.</summary>
         void ReadRanges(string folder, List<int[]> ranges, int i, int revs, MethodInvoker next)
         {
-            if (i == ranges.Count) { next(); return; }
+            if (i == ranges.Count) { purpose = ""; next(); return; }
             Guard(delegate
             {
                 Profile p = new Profile();
@@ -783,8 +788,8 @@ namespace KryoFluxGui
                 RunDtc(Dtc.ReadCommand(p, Path.Combine(folder, "track"), null, filesDrive), folder, delegate
                 {
                     rereadButton.Enabled = false;
-                    if (stopping) { SetStatus("Stopped."); return; }
-                    if (Directory.GetFiles(folder, "*.raw").Length == before) { if (!outputFailed) SetStatus("Nothing could be read."); return; }
+                    if (stopping) { purpose = ""; SetStatus("Stopped."); return; }
+                    if (Directory.GetFiles(folder, "*.raw").Length == before) { purpose = ""; if (!outputFailed) SetStatus("Nothing could be read."); return; }
                     ReadRanges(folder, ranges, i + 1, revs, next);
                 });
             });
@@ -1629,12 +1634,12 @@ namespace KryoFluxGui
 
         void RunDtc(string arguments, string live, Action<int> done)
         {
-            if (!File.Exists(dtcPath.Text)) throw new FileNotFoundException("Choose DTC.exe in the Settings page first.");
+            if (!File.Exists(dtcPath.Text)) { purpose = ""; throw new FileNotFoundException("Choose DTC.exe in the Settings page first."); }
             onExit = done; liveFolder = live; lastKey = -1; stopping = false; outputFailed = false;
             Log("DTC.exe " + Dtc.WithoutFolders(arguments));
             dtcRunning = true;
             try { runner.Start(dtcPath.Text, arguments); }
-            catch { dtcRunning = false; throw; }
+            catch { dtcRunning = false; purpose = ""; throw; }
             SetBusy(true);
         }
 
@@ -1663,7 +1668,7 @@ namespace KryoFluxGui
                 if (old == TrackState.Bad && e.State != TrackState.Good && e.State != TrackState.Verified) continue;
                 if (e.State == TrackState.Captured && old != TrackState.None && old != TrackState.Active) continue;
                 if (imageTracks == null) map.Set(key, e.State); else imageTracks[key] = e.State;
-                SetStatus(string.Format("Track {0:00}.{1}: {2}", e.Track, e.Side, e.Text));
+                SetStatus(purpose + string.Format("Track {0:00}.{1}: {2}", e.Track, e.Side, e.Text));
             }
             logBox.AppendText(b.ToString());
             log.Append(b);
@@ -1950,6 +1955,7 @@ namespace KryoFluxGui
         /// <summary>Reads some more tracks and tries to recognise the disk, until the result is sure. Every track takes more than 2 seconds.</summary>
         void Analyze(string folder, List<int> read, int[] range)
         {
+            purpose = "Recognising the disk - ";
             ReadRanges(folder, new List<int[]>(new int[][] { range }), 0, 2, delegate
             {
                 for (int c = range[0]; c <= range[1]; c++) read.Add(c);
