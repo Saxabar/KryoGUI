@@ -512,6 +512,14 @@ namespace KryoFluxGui
             return r;
         }
 
+        /// <summary>Two names of a disk can become the same in Windows.</summary>
+        protected static string Unique(string path, Predicate<string> taken)
+        {
+            string s = path;
+            for (int i = 2; taken(s); i++) s = path + " (" + i + ")";
+            return s;
+        }
+
         /// <summary>A name from the disk must stay a plain file name in Windows.</summary>
         protected static string SafeName(string s)
         {

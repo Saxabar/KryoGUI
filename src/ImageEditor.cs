@@ -29,19 +29,22 @@ namespace KryoFluxGui
             if (plain == null || plain.Length != b.Length || Array.IndexOf(new string[] { ".hfe", ".apd" }, Path.GetExtension(path).ToLowerInvariant()) >= 0)
                 throw new NotSupportedException("The files can be changed only in a plain sector image: convert this one to IMG, ST, XDF or ADF in the Write page, then open the new image.");
             Volume v = Volume.Open(DiskSource.FromBytes(b));
-            ImageEditor e = v is FatVolume ? new FatEditor(b) : v is AmigaVolume ? (ImageEditor)new AmigaEditor(b) : null;
+            ImageEditor e = v is FatVolume ? new FatEditor(b) : v is AmigaVolume ? new AmigaEditor(b) : v is MacVolume ? (ImageEditor)new MacEditor(b) : null;
             if (e == null) throw new NotSupportedException("The files can be changed only on " + Systems + " disks.");
             e.Load();
             foreach (DiskFile f in e.volume.Files)
             {
-                byte[] content = e.volume.ReadFile(f);
+                byte[] content = e.Content(f);
                 if (!f.Damaged && !e.expected.ContainsKey(f.Path)) e.expected[f.Path] = content;
             }
             return e;
         }
 
         /// <summary>The disks whose files can be changed.</summary>
-        public const string Systems = "PC, Atari ST, MSX, PC-98, FM Towns, X68000 and Amiga";
+        public const string Systems = "PC, Atari ST, MSX, PC-98, FM Towns, X68000, Amiga and Macintosh";
+
+        /// <summary>What must stay the same in a file whatever else is changed.</summary>
+        protected virtual byte[] Content(DiskFile f) { return volume.ReadFile(f); }
 
         /// <summary>Lists the image again after a change.</summary>
         protected abstract void Load();
@@ -93,7 +96,7 @@ namespace KryoFluxGui
         public void Save(string output)
         {
             Dictionary<string, byte[]> found = new Dictionary<string, byte[]>(expected.Comparer);
-            foreach (DiskFile f in volume.Files) if (!found.ContainsKey(f.Path)) found[f.Path] = volume.ReadFile(f);
+            foreach (DiskFile f in volume.Files) if (!found.ContainsKey(f.Path)) found[f.Path] = Content(f);
             foreach (KeyValuePair<string, byte[]> e in expected)
             {
                 byte[] b;

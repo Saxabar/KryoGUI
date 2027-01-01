@@ -167,18 +167,20 @@ The code is limited to C# 5, the newest version that compiler supports.
   `.P9` a program of an S900; `.S9C` is a compressed sample of an S950. Those of the Ensoniq samplers become EFE files, or EFA on 1.6M
   disks, with the header that other programs for these samplers expect; those of the VFX-SD and SD-1 end with `.SD1` and have no header.
   Samples are not converted to WAV.
-- **Changing the files of an image** (Files page): in the plain sector images of PC, Atari ST, MSX, PC-98, FM Towns, X68000 and Amiga disks
+- **Changing the files of an image** (Files page): in the plain sector images of PC, Atari ST, MSX, PC-98, FM Towns, X68000, Amiga and Macintosh disks
   (IMG, ST, DSK, HDM, XDF, ADF...) files and folders can be added with `Add...` or dragged from Windows into the list, renamed and deleted, and
   new folders made with the right button. The changes stay in a temporary copy until the button with
   the floppy saves them: the first time it asks where, then the same image is saved again without asking. The original stays as it is unless you
-  choose its name. The program offers to save when another image is opened or the window is closed, and checks every change. Names are shortened to 8 characters and an extension of 3 (18 and 3 on Human68k disks, 30 in all on the Amiga), and the log tells which ones. For an HFE, a
+  choose its name. The program offers to save when another image is opened or the window is closed, and checks every change. Names are shortened to 8 characters and an extension of 3 (18 and 3 on Human68k disks, 30 in all on the Amiga, 31 on the Macintosh), and the log tells which ones. For an HFE, a
   DIM, a dump or a floppy, make a sector image first.
   The label of the disk is in the box above the list, where it can be changed; the new one is written when the image is saved. `Date and attributes...`, with the right button, changes those of
   the selected files. `New image...` creates an empty image in the format of the preset, ready to be filled if it is one of these disks.
   Amiga disks with directory cache or links between files can be listed but not changed.
+  A MacBinary file (`.bin`) added to a Macintosh disk, 400K, 800K or 1.44M, gets back its two forks, its type and its creator, so programs extracted from another
+  disk work; any other file becomes a document. 400K disks (MFS) have no folders.
 - **List of the files**: the right button on the titles of the list chooses the columns (size, date, attributes, CRC32), which can also be
   dragged to another place; the program remembers them. The attributes are those of FAT disks (R read only, H hidden, S system, A archive) and of Amiga disks, as its `List` command shows them
-  (`hsparwed`).
+  (`hsparwed`), and of Macintosh disks: L locked, I invisible.
   The CRC32 is that of the file as it is extracted, for images and RAW dumps; it says `damaged` when some sectors cannot be read, and stays empty
   for a floppy in the drive, where it would need to read the whole disk.
   The button with the sheet saves the list as a text, for any disk.

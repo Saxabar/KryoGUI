@@ -41,14 +41,6 @@ namespace KryoFluxGui
         /// <summary>The disk has a 1 for what is not allowed in the last four.</summary>
         static int Attributes(byte[] b) { return b[323] ^ 15; }
 
-        /// <summary>Two names can become the same in Windows.</summary>
-        string Unique(string path)
-        {
-            string s = path;
-            for (int i = 2; Headers.ContainsKey(s); i++) s = path + " (" + i + ")";
-            return s;
-        }
-
         public override int KBytes { get { return blocks / 2; } }
         public override int CodePage { get { return 28591; } }
 
@@ -132,7 +124,7 @@ namespace KryoFluxGui
 
         void AddEntry(string path, int n, byte[] b, int depth)
         {
-            string full = Unique(path + SafeName(Name(b)));
+            string full = Unique(path + SafeName(Name(b)), Headers.ContainsKey);
             int kind = Long(b, 508);
             HasLinks |= kind != 2 && kind != -3;
             Headers[full] = n;

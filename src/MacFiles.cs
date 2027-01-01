@@ -15,6 +15,23 @@ namespace KryoFluxGui
     {
         const int SectorBytes = 512, HeaderBytes = 128;
 
+        /// <summary>A file or a folder of the disk, for the changes.</summary>
+        internal sealed class Entry
+        {
+            public int Parent, Id, At;  // folder, number, and place of an MFS entry in the image
+            public byte[] Name;
+        }
+
+        internal readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase); // by path
+        internal const int Locked = 1, Invisible = 2;
+        static readonly int[] bits = { Locked, Invisible };
+        static readonly string[] bitNames = { "Locked (L)", "Invisible (I)" };
+        public override int LabelLength { get { return 27; } }
+        public override int[] AttributeBits { get { return bits; } }
+        public override string[] AttributeNames { get { return bitNames; } }
+        public override string AttributeText(int a) { return a < 0 ? "" : ((a & Locked) != 0 ? "L" : "") + ((a & Invisible) != 0 ? "I" : ""); }
+        internal static string WindowsName(string name) { return SafeName(name); }
+
         sealed class Fork
         {
             public int Size;
@@ -28,6 +45,8 @@ namespace KryoFluxGui
             public byte[] Finder;  // type, creator, flags, position and folder: 16 bytes
             public int Created, Changed;
             public Fork Data, Resource;
+            public int Attributes;
+            public Entry Entry;
         }
 
         readonly DiskSource disk;
@@ -122,11 +141,32 @@ namespace KryoFluxGui
         void Add(string path, MacFile m)
         {
             DiskFile f = new DiskFile();
-            f.Path = path + SafeName(m.Name) + (m.Resource.Size > 0 ? ".bin" : "");
+            f.Path = Unique(path + SafeName(m.Name) + (m.Resource.Size > 0 ? ".bin" : ""), Entries.ContainsKey);
+            Entries[f.Path] = m.Entry; f.Attributes = m.Attributes;
             f.Size = (long)m.Data.Size + m.Resource.Size;
             f.Time = Date(m.Changed);
             f.Cluster = files.Count;
             files.Add(m); Files.Add(f);
+        }
+
+        static Entry Note(int parent, int id, byte[] b, int name, int at)
+        {
+            Entry e = new Entry();
+            e.Parent = parent; e.Id = id; e.At = at;
+            e.Name = new byte[b[name]]; Array.Copy(b, name + 1, e.Name, 0, e.Name.Length);
+            return e;
+        }
+
+        static int AttributesOf(int flags, byte[] finder) { return ((flags & 1) != 0 ? Locked : 0) | ((finder[8] & 0x40) != 0 ? Invisible : 0); }
+
+        /// <summary>The data of a file, then its resources.</summary>
+        internal byte[] Forks(DiskFile f)
+        {
+            MacFile m = files[f.Cluster];
+            HashSet<int> bad = new HashSet<int>();
+            List<byte> l = new List<byte>(ReadFork(m.Data, bad)); l.AddRange(ReadFork(m.Resource, bad));
+            f.Damaged = bad.Count > 0 || m.Data.Broken || m.Resource.Broken;
+            return l.ToArray();
         }
 
         int Needed(int size) { return size < 0 || size > 1474560 ? -1 : (size + blockBytes - 1) / blockBytes; }
@@ -159,6 +199,8 @@ namespace KryoFluxGui
                     f.Finder = new byte[16]; Array.Copy(d, e + 2, f.Finder, 0, 16);
                     f.Data = Chain(Word(d, e + 22), Long(d, e + 24)); f.Resource = Chain(Word(d, e + 32), Long(d, e + 34));
                     f.Created = Long(d, e + 42); f.Changed = Long(d, e + 46);
+                    f.Entry = Note(2, Long(d, e + 18), d, e + 50, Word(m, 14) * SectorBytes + e);
+                    f.Attributes = AttributesOf(d[e], f.Finder);
                     Add("", f);
                     e += 51 + d[e + 50]; e += e % 2;
                 }
@@ -199,6 +241,8 @@ namespace KryoFluxGui
             }
             byte[] c = Tree(Extents(4, false, Long(m, 146), m, 150));
             Dictionary<int, KeyValuePair<int, string>> folders = new Dictionary<int, KeyValuePair<int, string>>();
+            Dictionary<int, KeyValuePair<DateTime?, int>> about = new Dictionary<int, KeyValuePair<DateTime?, int>>();
+            Dictionary<int, Entry> notes = new Dictionary<int, Entry>();
             List<KeyValuePair<int, MacFile>> found = new List<KeyValuePair<int, MacFile>>();
             foreach (int r in Records(c))
             {
@@ -206,7 +250,13 @@ namespace KryoFluxGui
                 if (c[r] < 6 || d + 2 > c.Length) continue;
                 int parent = Long(c, r + 2);
                 string name = Text(c, r + 6, 31);
-                if (c[d] == 1 && d + 70 <= c.Length) folders[Long(c, d + 6)] = new KeyValuePair<int, string>(parent, name);
+                if (c[d] == 1 && d + 70 <= c.Length)
+                {
+                    int id = Long(c, d + 6);
+                    folders[id] = new KeyValuePair<int, string>(parent, name);
+                    about[id] = new KeyValuePair<DateTime?, int>(Date(Long(c, d + 14)), (c[d + 30] & 0x40) != 0 ? Invisible : 0);
+                    notes[id] = Note(parent, id, c, r + 6, 0);
+                }
                 else if (c[d] == 2 && d + 102 <= c.Length)
                 {
                     MacFile f = new MacFile();
@@ -215,10 +265,17 @@ namespace KryoFluxGui
                     f.Finder = new byte[16]; Array.Copy(c, d + 4, f.Finder, 0, 16);
                     f.Data = Extents(id, false, Long(c, d + 26), c, d + 74); f.Resource = Extents(id, true, Long(c, d + 36), c, d + 86);
                     f.Created = Long(c, d + 44); f.Changed = Long(c, d + 48);
+                    f.Entry = Note(parent, id, c, r + 6, 0); f.Attributes = AttributesOf(c[d + 2], f.Finder);
                     found.Add(new KeyValuePair<int, MacFile>(parent, f));
                 }
             }
-            foreach (int id in folders.Keys) if (id != 2) Folders.Add(PathOf(folders, id).TrimEnd('\\'));
+            foreach (int id in folders.Keys)
+            {
+                if (id == 2) continue;
+                string path = PathOf(folders, id).TrimEnd('\\');
+                if (Entries.ContainsKey(path)) continue; // the same name for Windows: its files are together with the others
+                Folders.Add(path); FolderInfo[path] = about[id]; Entries[path] = notes[id];
+            }
             foreach (KeyValuePair<int, MacFile> f in found) Add(PathOf(folders, f.Key), f.Value);
         }
 
