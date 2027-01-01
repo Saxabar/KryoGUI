@@ -92,6 +92,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   become a plain image. 1.44M Mac disks are like the PC ones.
   On the outer tracks (0-15) a PC drive can lose pulses that a Mac reads well: they are put back when the checksum of the sector
   is then right, and the list of the sectors says so.
+- **Disk Copy 6 images** (NDIF, Macintosh) are opened like archives, from a MacBinary (`.bin`), BinHex, StuffIt or a ZIP made on a Mac: these
+  keep the resource fork, and without it the image cannot be read. Images that are not compressed, and those with the ADC and RLE compressions, are
+  supported; the KenCode, LZH and StuffIt ones, those with a password and those in several parts are not.
 - **Archives**: ZIP, 7z, RAR, StuffIt (`.sit`) and BinHex (`.hqx`) files can be chosen as the source, also
   one inside another. Their images and RAW dumps are extracted to a temporary folder, and a list lets you choose when there is more than
   one. Every checksum is verified. The program opens ZIP, 7z (LZMA, LZMA2, Deflate), StuffIt (classic and version 5: stored, RLE, the usual

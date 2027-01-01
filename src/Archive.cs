@@ -17,8 +17,9 @@ namespace KryoFluxGui
         sealed class Entry
         {
             public string Name;
-            public Reader Read;
+            public Reader Read, Resources;    // the second one only when the file has that part of the Mac
             public Entry(string name, Reader read) { Name = name; Read = read; }
+            public Entry(string name, Reader read, Reader resources) { Name = name; Read = read; Resources = resources; }
         }
 
         const int Largest = 1 << 30;
@@ -41,6 +42,7 @@ namespace KryoFluxGui
         public static bool Is(string path)
         {
             if (Has(Extensions, path.Replace('\\', '/'))) return true;
+            if (Array.IndexOf(new string[] { ".bin", ".img", ".image", ".dsk", ".smi" }, Ext(path.Replace('\\', '/'))) >= 0 && File.Exists(path) && new FileInfo(path).Length <= 8 * 1024 * 1024 && IsMacBinary(File.ReadAllBytes(path), true)) return true;
             return D88.Is(path) && File.Exists(path) && new FileInfo(path).Length <= 64 * 1024 * 1024 && D88.Split(File.ReadAllBytes(path)).Count > 1;
         }
 
@@ -64,7 +66,8 @@ namespace KryoFluxGui
 
         static void Extract(byte[] b, string folder, int depth, List<string> found, HashSet<string> dumps, List<string> problems)
         {
-            foreach (Entry e in Entries(b))
+            List<Entry> entries = Entries(b);
+            foreach (Entry e in entries)
             {
                 string name = e.Name.Replace('\\', '/');
                 string last = name.Substring(name.LastIndexOf('/') + 1);
@@ -74,6 +77,14 @@ namespace KryoFluxGui
                 try { data = e.Read(); }
                 catch (InvalidDataException x) { if (image || archive) problems.Add(last + ": " + x.Message); continue; }
                 catch (NotSupportedException x) { if (image || archive) problems.Add(last + ": " + x.Message); continue; }
+                try
+                {
+                    byte[] disk = archive ? null : Ndif.Read(data, ResourcesOf(e, entries));
+                    if (disk != null) { data = disk; if (!image) name += ".img"; image = true; }
+                }
+                catch (InvalidDataException x) { problems.Add(last + ": " + x.Message); continue; }
+                catch (NotSupportedException x) { problems.Add(last + ": " + x.Message); continue; }
+                if (!archive && IsMacBinary(data, image)) archive = true;
                 // Only the extension: a Mac name can have characters that Windows refuses.
                 if (image && !archive && D88.Is("x" + Ext(last)) && D88.Split(data).Count > 1) archive = true;
                 if (archive)
@@ -89,6 +100,17 @@ namespace KryoFluxGui
                 File.WriteAllBytes(file, data);
                 if (Ext(last) != ".raw" || dumps.Add(Path.GetDirectoryName(file))) found.Add(file);
             }
+        }
+
+        /// <summary>In a ZIP of a Mac this part is another file.</summary>
+        static byte[] ResourcesOf(Entry e, List<Entry> entries)
+        {
+            if (e.Resources != null) return e.Resources();
+            string name = e.Name.Replace('\\', '/');
+            int cut = name.LastIndexOf('/') + 1;
+            string other = name.Substring(0, cut) + "._" + name.Substring(cut);
+            foreach (Entry x in entries) { string n = x.Name.Replace('\\', '/'); if (n == other || n == "__MACOSX/" + other) return Ndif.FromAppleDouble(x.Read()); }
+            return null;
         }
 
         /// <summary>Path for a name of the archive, always inside the folder. A used name gets a number.</summary>
@@ -127,6 +149,13 @@ namespace KryoFluxGui
             if (IsStuffIt5(b, 0)) return StuffIt5(b, 0);
             if (IsStuffIt5(b, 128)) return StuffIt5(b, 128);
             if (Encoding.ASCII.GetString(b, 0, Math.Min(b.Length, 8192)).Contains("BinHex 4.0")) return BinHex(b);
+            if (IsMacBinary(b, false))
+            {
+                int size = Big(b, 83, 4), second = 128 + (size + 127) / 128 * 128;
+                List<Entry> one = new List<Entry>();
+                one.Add(new Entry(MacName(b, 2, b[1]), delegate { return Part(b, 128, size); }, delegate { return Part(b, second, Big(b, 87, 4)); }));
+                return one;
+            }
             List<Entry> disks = new List<Entry>();
             foreach (KeyValuePair<string, byte[]> d in D88.Split(b))
             {
@@ -592,6 +621,20 @@ namespace KryoFluxGui
             return v;
         }
 
+        /// <summary>Whether a file is a MacBinary, with a checksum from the second version on.</summary>
+        internal static bool IsMacBinary(byte[] b, bool sure)
+        {
+            if (b.Length < 128 || b[0] != 0 || b[1] == 0 || b[1] > 63 || b[74] != 0 || b[82] != 0) return false;
+            int data = Big(b, 83, 4), resource = Big(b, 87, 4);
+            if (data < 0 || resource < 0 || data > 0x7FFFFF || resource > 0x7FFFFF || data + resource == 0) return false;
+            if (128 + (data + 127) / 128 * 128 + resource > b.Length) return false;
+            // The first version has no checksum, but leaves the rest of the header empty.
+            if (Mfm.Crc(b, 0, 124, 0) == Big(b, 124, 2)) return true;
+            if (sure) return false;
+            for (int i = 99; i < 128; i++) if (b[i] != 0) return false;
+            return true;
+        }
+
         static bool IsStuffIt(byte[] b, int at) { return Starts(b, at + 10, 0x72, 0x4C, 0x61, 0x75); }
 
         static string MacName(byte[] b, int at, int count) { return Encoding.GetEncoding(10000).GetString(b, at, count).Replace('/', '-').Replace('\\', '-'); }
@@ -606,23 +649,27 @@ namespace KryoFluxGui
                 if (b[p] == 33 || method == 33) { folder = folder.Substring(0, folder.TrimEnd('/').LastIndexOf('/') + 1); p += 112; continue; } // end of a folder
                 string n = MacName(b, p + 3, name);
                 if (b[p] == 32 || method == 32) { folder += n + "/"; p += 112; continue; }
-                int resources = Big(b, p + 92, 4), packed = Big(b, p + 96, 4), size = Big(b, p + 88, 4), sum = Big(b, p + 102, 2), data = p + 112 + resources;
+                int resources = Big(b, p + 92, 4), packed = Big(b, p + 96, 4), data = p + 112 + resources, head = p;
                 if (resources < 0 || packed < 0 || data > b.Length - packed) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
-                l.Add(new Entry(folder + n, delegate
-                {
-                    byte[] r;
-                    if (size < 0 || size > Largest) throw new InvalidDataException("This StuffIt archive is damaged.");
-                    if ((method & 0xF0) != 0) throw new NotSupportedException("Archives with a password are not supported.");
-                    if (method == 0) r = Part(b, data, size);
-                    else if (method == 1) r = Expand(Part(b, data, packed), size);
-                    else if (method == 13) r = new StuffIt13(Part(b, data, packed)).Decode(size);
-                    else throw new NotSupportedException("Unsupported StuffIt compression (" + method + "): extract the image first.");
-                    if (r.Length != size || Crc16(r) != sum) throw new InvalidDataException("Wrong checksum: the archive is damaged.");
-                    return r;
-                }));
+                l.Add(new Entry(folder + n, delegate { return Unstuff(b, data, packed, Big(b, head + 88, 4), method, Big(b, head + 102, 2)); },
+                    delegate { return Unstuff(b, head + 112, resources, Big(b, head + 84, 4), b[head], Big(b, head + 100, 2)); }));
                 p = data + packed;
             }
             return l;
+        }
+
+        static byte[] Unstuff(byte[] b, int at, int packed, int size, int method, int sum)
+        {
+            byte[] r;
+            if (size == 0) return new byte[0];
+            if (size < 0 || size > Largest) throw new InvalidDataException("This StuffIt archive is damaged.");
+            if ((method & 0xF0) != 0) throw new NotSupportedException("Archives with a password are not supported.");
+            if (method == 0) r = Part(b, at, size);
+            else if (method == 1) r = Expand(Part(b, at, packed), size);
+            else if (method == 13) r = new StuffIt13(Part(b, at, packed)).Decode(size);
+            else throw new NotSupportedException("Unsupported StuffIt compression (" + method + "): extract the image first.");
+            if (r.Length != size || Crc16(r) != sum) throw new InvalidDataException("Wrong checksum: the archive is damaged.");
+            return r;
         }
 
         static bool IsStuffIt5(byte[] b, int at) { return Starts(b, at, 0x53, 0x74, 0x75, 0x66, 0x66, 0x49, 0x74, 0x20) && b.Length > at + 100 && b[at + 82] == 5; }
@@ -651,11 +698,13 @@ namespace KryoFluxGui
                 // A second header has the type of the file and the size of the resource fork.
                 bool resources = (b[data + 1] & 1) != 0;
                 data += b[p + 4] == 1 ? 36 : 32;
+                int second = data, text2 = 0;
                 if (resources)
                 {
                     int skip = Big(b, data + 4, 4);
                     data += 14 + b[data + 13];
                     if (skip < 0 || skip > b.Length - data) throw new InvalidDataException("This StuffIt archive is damaged or incomplete.");
+                    text2 = data;
                     data += skip;
                 }
                 if (folder) { p = data; continue; }
@@ -663,19 +712,21 @@ namespace KryoFluxGui
                 int start = data;
                 if (size > 0) l.Add(new Entry(n, delegate
                 {
-                    byte[] r;
-                    if (size > Largest) throw new InvalidDataException("This StuffIt archive is damaged.");
                     if ((flags & 0x20) != 0) throw new NotSupportedException("Archives with a password are not supported.");
-                    if (method == 15) return new Arsenic(Part(b, start, packed)).Decode(size); // with its own checksum
-                    if (method == 0) r = Part(b, start, size);
-                    else if (method == 13) r = new StuffIt13(Part(b, start, packed)).Decode(size);
-                    else throw new NotSupportedException("Unsupported StuffIt compression (" + method + "): extract the image first.");
-                    if (r.Length != size || Crc16(r) != sum) throw new InvalidDataException("Wrong checksum: the archive is damaged.");
-                    return r;
+                    return Unstuff5(b, start, packed, size, method, sum);
+                }, !resources ? (Reader)null : delegate
+                {
+                    return Unstuff5(b, text2, Big(b, second + 4, 4), Big(b, second, 4), b[second + 12], Big(b, second + 8, 2));
                 }));
                 p = data + packed;
             }
             return l;
+        }
+
+        static byte[] Unstuff5(byte[] b, int at, int packed, int size, int method, int sum)
+        {
+            // This one has its own checksum.
+            return method == 15 && size > 0 && size <= Largest ? new Arsenic(Part(b, at, packed)).Decode(size) : Unstuff(b, at, packed, size, method, sum);
         }
 
         static int Crc16(byte[] b)
@@ -732,7 +783,7 @@ namespace KryoFluxGui
             {
                 if (Mfm.Crc(d, header + 2, size, 0) != Big(d, header + 2 + size, 2)) throw new InvalidDataException("Wrong checksum: the BinHex file is damaged.");
                 return Part(d, header + 2, size);
-            }));
+            }, delegate { return Part(d, header + 2 + size + 2, Big(d, header - 4, 4)); }));
             return l;
         }
 

@@ -473,25 +473,12 @@ namespace KryoFluxGui
 
         protected override byte[] Content(DiskFile f) { return v.Forks(f); }
 
-        /// <summary>Whether a file is a MacBinary, of any version, and where its parts are.</summary>
-        static bool IsMacBinary(byte[] b)
-        {
-            if (b.Length < 128 || b[0] != 0 || b[1] == 0 || b[1] > 63 || b[74] != 0 || b[82] != 0) return false;
-            int data = Long(b, 83), resource = Long(b, 87);
-            if (data < 0 || resource < 0 || data > 0x7FFFFF || resource > 0x7FFFFF || data + resource == 0) return false;
-            if (128 + (data + 127) / 128 * 128 + resource > b.Length) return false;
-            // The first version has no checksum, but leaves the rest of the header empty.
-            if (Mfm.Crc(b, 0, 124, 0) == Word(b, 124)) return true;
-            for (int i = 99; i < 128; i++) if (b[i] != 0) return false;
-            return true;
-        }
-
         public override void Add(string folder, string name, byte[] data, DateTime time)
         {
             byte[] finder = new byte[16], resource = new byte[0];
             int created = MacDate(time), changed = created;
             string real = name;
-            if (IsMacBinary(data))
+            if (Archive.IsMacBinary(data, false))
             {
                 byte[] b = data;
                 real = WithoutBin(name);
