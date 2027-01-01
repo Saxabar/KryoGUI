@@ -3,7 +3,7 @@
 A small Windows program that reads and writes floppy disks with a KryoFlux board. It drives the official
 `DTC.exe`, which is not included.
 
-Version 0.8. Website: https://saxabar.github.io/KryoGUI/
+Version 0.9. Website: https://saxabar.github.io/KryoGUI/
 
 ![KryoGUI with the track map and the disk map](docs/screenshot.png)
 

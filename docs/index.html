@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://saxabar.github.io/KryoGUI/screenshot.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KryoGUI","url":"https://saxabar.github.io/KryoGUI/","description":"Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 7 or later","softwareVersion":"0.8","downloadUrl":"https://github.com/Saxabar/KryoGUI/releases/latest","screenshot":"https://saxabar.github.io/KryoGUI/screenshot.png","license":"https://github.com/Saxabar/KryoGUI/blob/main/LICENSE","author":{"@type":"Person","name":"Giuseppe Papa"},"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KryoGUI","url":"https://saxabar.github.io/KryoGUI/","description":"Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 7 or later","softwareVersion":"0.9","downloadUrl":"https://github.com/Saxabar/KryoGUI/releases/latest","screenshot":"https://saxabar.github.io/KryoGUI/screenshot.png","license":"https://github.com/Saxabar/KryoGUI/blob/main/LICENSE","author":{"@type":"Person","name":"Giuseppe Papa"},"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
 </script>
 <style>
 :root{color-scheme:light;--sky:#8fbdea;--ink:#10243a;--red:#c22f2c;--green:#2f7d3e;--head:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif}
@@ -58,7 +58,7 @@ footer{font-size:15px;margin-top:40px}
 <h1>Read and write floppy disks with KryoFlux</h1>
 <p class="lead">KryoGUI is a free Windows program for the KryoFlux board. It recognises a disk, reads it, shows what is wrong with it, extracts its files and writes it back.</p>
 <div class="go"><a href="https://github.com/Saxabar/KryoGUI/releases/latest">Download for Windows</a><a href="https://github.com/Saxabar/KryoGUI">Source code</a></div>
-<p>Version 0.8, MIT license. Works through the official DTC program, which is not included.</p>
+<p>Version 0.9, MIT license. Works through the official DTC program, which is not included.</p>
 <p class="key"><span><i style="background:#3f9e50"></i>Good</span><span><i style="background:#ff9d1e"></i>Unstable</span><span><i style="background:#e0403c"></i>Errors</span><br>The picture is one side of a real 5.25&quot; PC disk from 1988, sector by sector.</p>
 </div>
 <figure><img src="disk.svg" width="1000" height="1000" alt="Map of a floppy disk: most sectors are good, some unstable or damaged"></figure>
@@ -69,9 +69,10 @@ footer{font-size:15px;margin-top:40px}
 <p>Choose a drive, a RAW dump or a disk image and press Analyze: KryoGUI tells the format, picks the settings and lists the files.</p>
 <img class="shot wide" src="screenshot.png" width="1400" height="991" alt="KryoGUI main window with the track map and the disk map">
 <div class="two wide">
-<div><h3>Read, then read again only what is needed</h3><p>RAW files are kept, with an image if you want one, and can go in a 7z archive. Doubtful tracks can be read again with more revolutions, and the better capture is used.</p></div>
+<div><h3>Read, then read again only what is needed</h3><p>RAW files are kept, with an image if you want one, and can go in a 7z archive. Doubtful tracks, or a single one, can be read again with more revolutions, and the better capture is used. A disk can also be checked without saving anything.</p></div>
 <div><h3>Write and compare</h3><p>Images and dumps are written back to disk: all of it, one side, or a single track. Amiga and Macintosh dumps keep the sectors that a plain copy would break where the track starts. The result can be read again and compared sector by sector, and every write has to be confirmed first.</p></div>
 <div><h3>Format empty disks</h3><p>From a 160K PC disk to an 800K Macintosh one, ready for the original computer. The disks are not bootable.</p></div>
+<div><h3>Change the files of an image</h3><p>Add, rename and delete files and folders, change the label, dates and attributes, or start from an empty image. For PC, Atari ST, MSX, PC-98, FM Towns and X68000 disks.</p></div>
 <div><h3>Look for copy protections</h3><p>KryoGUI reports tracks that a normal disk would not have, and <a href="#protections">several image formats keep them</a>.</p></div>
 </div>
 </section>
@@ -89,7 +90,7 @@ footer{font-size:15px;margin-top:40px}
 <div><h2>Copy protected disks</h2>
 <p>The Protections report lists what a normal disk would not have: odd sectors, weak bits, long tracks, changes of speed or density. It tells whether a sector image is enough or the RAW files must be kept.</p>
 <p>It does not name the protection, and it does not cover C64 disks. Not every protection can be reproduced on a real disk.</p></div>
-<dl><div><dt>RAW dumps</dt><dd>Written back directly. They are always the copy to keep.</dd></div><div><dt>IPF and G64</dt><dd>Amiga, C64 and others: written by DTC as they are.</dd></div><div><dt>STX / Pasti</dt><dd>Atari ST: the tracks are rebuilt with their weak bits, wrong checksums, overlapping sectors, long tracks and speed changes, then written.</dd></div><div><dt>APD</dt><dd>Archimedes: made from a dump, written and converted. Most protections survive, but not weak bits or variable speed tracks.</dd></div><div><dt>DUF</dt><dd>X68000: made from a dump for the XM6 Pro-68k emulator, for disks with the protection on track 4.1.</dd></div><div><dt>HFE</dt><dd>PC-type disks: weak bits and changes of speed are lost, so it suits only the simpler protections.</dd></div></dl>
+<dl><div><dt>RAW dumps</dt><dd>Written back directly. They are always the copy to keep.</dd></div><div><dt>IPF and G64</dt><dd>Amiga, C64 and others: written by DTC as they are.</dd></div><div><dt>STX / Pasti</dt><dd>Atari ST: the tracks are rebuilt with their weak bits, wrong checksums, overlapping sectors, long tracks and speed changes, then written.</dd></div><div><dt>APD</dt><dd>Archimedes: made from a dump, written and converted. Most protections survive, but not weak bits or variable speed tracks.</dd></div><div><dt>DUF</dt><dd>X68000: made from a dump for the XM6 Pro-68k emulator, for disks with the protection on track 4.1.</dd></div><div><dt>HFE</dt><dd>PC-type disks: version 3, for the Gotek and HxC emulators that read it, keeps the weak sectors. In the normal version weak bits and changes of speed are lost, so it suits only the simpler protections.</dd></div></dl>
 </div></section>
 <section class="band end" id="start">
 <div class="two"><div><h2>Get started</h2>
