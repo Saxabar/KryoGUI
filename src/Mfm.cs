@@ -323,6 +323,15 @@ namespace KryoFluxGui
             return best == 0 ? null : Revolution(s, a.MfmCellUs, best, false);
         }
 
+        /// <summary>Place of the first cell of a revolution, the first one being 1, in the times of ToCells.</summary>
+        public static int FirstCell(FluxStream s, List<double> time, int revolution)
+        {
+            int p = time.BinarySearch(s.IndexTime[revolution - 1]);
+            if (p < 0) p = ~p;
+            while (p > 0 && p < time.Count && time[p - 1] == time[p]) p--;
+            return p;
+        }
+
         /// <summary>
         /// Cells of a revolution, cut to a multiple of 16. With exact the end is moved by a few cells to where the data
         /// of the beginning comes round again, so that a sector across the index stays whole.
@@ -331,11 +340,7 @@ namespace KryoFluxGui
         {
             List<byte> cells = new List<byte>(); List<double> time = new List<double>();
             ToCells(s, cellUs, cells, time);
-            int from = time.BinarySearch(s.IndexTime[revolution - 1]), to = time.BinarySearch(s.IndexTime[revolution]);
-            if (from < 0) from = ~from;
-            if (to < 0) to = ~to;
-            while (from > 0 && time[from - 1] == time[from]) from--;
-            while (to > 0 && to < time.Count && time[to - 1] == time[to]) to--;
+            int from = FirstCell(s, time, revolution), to = FirstCell(s, time, revolution + 1);
             int n = to - from;
             if (exact)
             {

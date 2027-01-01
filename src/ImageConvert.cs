@@ -335,6 +335,7 @@ namespace KryoFluxGui
                 if (r.Preset.StartsWith("BBC DFS")) l.Add("dfs");
                 if (ext == ".apd" || stx != null || d88 != null && full.Count == 0) l.Add("hfe"); else if (acorn) l.Add("apd");
             }
+            if (stx != null) l.Add("hfe3");
             if (stx == null && (d88 == null || d88.Kind != "D88") && (r.Preset.StartsWith("PC") || r.Text.StartsWith("Sharp") || r.Text.StartsWith("Spectrum") || r.Text.StartsWith("Unknown MFM") || r.Text.StartsWith("CP/M disk"))) l.Add("d88");
             // Any disk with MFM or FM sectors.
             if (d88 != null && d88.Kind != "IMD" || stx == null && d88 == null && !r.Preset.StartsWith("Amiga")) l.Add("imd");
@@ -375,7 +376,7 @@ namespace KryoFluxGui
             return l;
         }
 
-        /// <summary>target: img (any plain sector image), dim, hfe, apd, adf (Amiga) adfs or dfs (BBC), trd (Spectrum), d88, imd, 2mg (Apple II). Returns what to tell the user.</summary>
+        /// <summary>target: img (any plain sector image), dim, hfe, hfe3, apd, adf (Amiga) adfs or dfs (BBC), trd (Spectrum), d88, imd, 2mg (Apple II). Returns what to tell the user.</summary>
         public static string Run(string source, string target, string output)
         {
             if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase))
@@ -413,7 +414,7 @@ namespace KryoFluxGui
                     return string.Format("Image created: Macintosh {0}K.", plain.Length / 1024) + note;
                 }
             }
-            if (target == "hfe")
+            if (target == "hfe" || target == "hfe3")
             {
                 CellDisk d = Load(source);
                 bool fm = SingleDensity(d);
@@ -424,10 +425,10 @@ namespace KryoFluxGui
                         if (t != null)
                         {
                             t.CellUs = 2;
-                            if (t.Widths != null || Array.IndexOf(t.Cells, CellTrack.WeakPulse) >= 0) note = " Weak bits and changes of speed are lost in an HFE.";
+                            if (t.Widths != null || Array.IndexOf(t.Cells, CellTrack.WeakPulse) >= 0) note = target == "hfe3" ? " Weak bits and changes of speed are kept." : " Weak bits and changes of speed are lost in this HFE: version 3 keeps them.";
                         }
                 }
-                DiskConvert.SaveHfe(d, OneRate(d), output, fm);
+                if (target == "hfe3") HfeV3.Save(d, OneRate(d), output, fm); else DiskConvert.SaveHfe(d, OneRate(d), output, fm);
                 return string.Format("HFE created: {0} cylinders, {1} side(s).", d.Cylinders, d.Heads) + Note(source) + note;
             }
             if (target == "apd") return Apd.FromTracks(Streams(Load(source)), output) + Note(source);

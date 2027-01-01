@@ -73,7 +73,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   an unstable one are orange. The mouse tells track and sector, a click selects the track. `Enlarge` opens it in a larger window.
 - **Re-read doubtful tracks**: more revolutions on those tracks only. The better capture is kept and the
   replaced one is moved to a `replaced-N` folder.
-- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD and SCL (Spectrum TR-DOS), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (version 1),
+- **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD and SCL (Spectrum TR-DOS), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
   APD, BBC ADFS (`.ads`, `.adm`, `.adl`), BBC DFS (`.ssd`, `.dsd`, in single density) and Acorn Archimedes ADF through a temporary stream dump. Archimedes and Amiga ADF files are told apart by their size.
   Every write must be confirmed. Stream-based writes, which DTC cannot
   verify, can be read back and compared sector by sector.
@@ -103,7 +103,11 @@ The code is limited to C# 5, the newest version that compiler supports.
   weak bits, wrong checksums, sectors inside others or without data, long tracks, and tracks with a format of their own. The program
   lists the protected tracks. Weak bits are written as pulses that can be read in two ways. An STX holds only what the drive
   controller could see, so not every protection is sure to work on a real disk. The comparison after writing checks only the
-  normal sectors. A conversion to HFE loses weak bits and changes of speed; one to a sector image loses the whole protection.
+  normal sectors. A conversion to HFE loses weak bits and changes of speed, HFE version 3 keeps them; one to a sector image loses the whole protection.
+- **HFE version 3** (`HFE v3`, in the Read and Write pages): for floppy emulators that read it, such as a Gotek with FlashFloppy or an HxC.
+  From an STX it keeps the weak bits and the changes of speed. From a RAW dump it compares the revolutions: in the MFM sectors that are never
+  good, the bits that change become weak, and the emulator changes them at every revolution. A damaged sector looks the same.
+  For a disk without weak bits use the normal HFE, which more programs can read.
 - **Apple II and IIgs 800K disks**: 2MG and PO images are written on a normal 300 rpm 3.5" drive like the Macintosh ones, and a dump can
   become PO or 2MG. The length of the file is used when the header of a 2MG is wrong. Images of 5.25" disks can only be opened to
   list their files; those of hard disks are refused.
@@ -186,7 +190,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 - A BBC ADFS image that holds less than its disk (one side of a 640K disk, or the first 40 tracks) is written as it is: the
   program tells it when the image is opened.
 - Disks of some CP/M computers, with 512-byte sectors numbered from 0, cannot become an IMG: use IMD.
-- IMG files cannot hold copy protections. HFE files lose weak bits.
+- IMG files cannot hold copy protections. HFE files lose weak bits, unless they are version 3. An HFE version 3 made from a RAW dump
+  does not keep changes of speed, nor weak bits outside the sectors or in single density.
 - What Analyze, the Files page, writing and archives need is kept in `%TEMP%\KryoGUI` and deleted when the program
   closes. To keep a reading use Read disk, which saves it in the folder of the Read page.
 - **Sound** (at the bottom of the window): plays a sound when a disk has been read, written or formatted: two soft notes when all is well,
@@ -204,10 +209,10 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 ## Core test tool
 
-`tests\CoreTest.cs` is a command line tool for the decoder and the converters (`list`, `toimg`, `toadf`, `tohfe`,
+`tests\CoreTest.cs` is a command line tool for the decoder and the converters (`list`, `toimg`, `toadf`, `tohfe`, `tohfe3`,
 `toraw`, `detect`, `trim`, `files`, `extract`, `compare`). Build it with every core file:
 
-    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Arsenic.cs src\Convert.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
+    csc -out:coretest.exe src\FluxStream.cs src\Mfm.cs src\Mac.cs src\MacFiles.cs src\AmigaDos.cs src\Lzma.cs src\SevenZipWriter.cs src\Archive.cs src\Arsenic.cs src\Convert.cs src\HfeV3.cs src\FormatDetector.cs src\Files.cs src\Adfs.cs src\Dfs.cs src\TrDos.cs src\Samplers.cs src\D88.cs src\Archival.cs src\Cpm.cs src\Stx.cs src\AppleII.cs src\SamFiles.cs src\Apd.cs src\Duf.cs src\ImageConvert.cs tests\CoreTest.cs
 
 ## License
 

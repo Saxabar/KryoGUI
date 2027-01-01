@@ -36,6 +36,9 @@ static class CoreTest
             case "tohfe":
                 Console.WriteLine(DiskConvert.StreamsToHfe(a[1], a[2]));
                 return 0;
+            case "tohfe3":
+                Console.WriteLine(DiskConvert.StreamsToHfe(a[1], a[2], true));
+                return 0;
             case "toapd":
                 Console.WriteLine(Apd.FromStreams(a[2], a[1]));
                 return 0;

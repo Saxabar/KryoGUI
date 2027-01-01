@@ -106,7 +106,7 @@ namespace KryoFluxGui
             if (cells != null)
             {
                 CellTrack t = key / 2 < cells.Cylinders && key % 2 < cells.Heads ? cells.Tracks[key / 2, key % 2] : null;
-                if (t != null && t.Cells.Length > 0) a = Mfm.Analyse(FluxStream.Parse(FluxStream.Build(t.Cells, t.CellUs, 2)));
+                if (t != null && t.Cells.Length > 0) a = Mfm.Analyse(FluxStream.Parse(FluxStream.Build(t.Cells, t.CellUs, 2, t.Widths)));
             }
             else if (files.TryGetValue(key, out l))
                 foreach (string f in l)

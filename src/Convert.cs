@@ -229,10 +229,11 @@ namespace KryoFluxGui
         public static CellDisk LoadHfe(string path)
         {
             byte[] b = File.ReadAllBytes(path);
-            if (b.Length < 1024 || System.Text.Encoding.ASCII.GetString(b, 0, 8) != "HXCPICFE")
-                throw new InvalidDataException("Not a version 1 HFE file");
+            bool v3 = HfeV3.Is(b);
+            if (!v3 && (b.Length < 1024 || System.Text.Encoding.ASCII.GetString(b, 0, 8) != "HXCPICFE"))
+                throw new InvalidDataException("Not an HFE file");
             // Version 2 has the same signature, but its tracks also contain commands for the emulator.
-            if (b[8] != 0) throw new InvalidDataException("HFE version 2 files are not supported, only version 1.");
+            if (b[8] != 0) throw new InvalidDataException("HFE version 2 files are not supported, only versions 1 and 3.");
             int tracks = b[9], sides = b[10], encoding = b[11], rate = BitConverter.ToUInt16(b, 12), list = BitConverter.ToUInt16(b, 18) * 512;
             if (encoding < 0 || encoding > 2 || rate == 0 || sides < 1 || sides > 2)
                 throw new InvalidDataException("Unsupported HFE encoding");
@@ -242,13 +243,15 @@ namespace KryoFluxGui
                 int offset = BitConverter.ToUInt16(b, list + c * 4) * 512, len = BitConverter.ToUInt16(b, list + c * 4 + 2) / 2;
                 for (int h = 0; h < sides; h++)
                 {
-                    byte[] cells = new byte[len * 8];
+                    byte[] cells = new byte[len * 8], bytes = new byte[len];
                     for (int i = 0; i < len; i++)
                     {
                         int at = offset + i / 256 * 512 + h * 256 + i % 256;
                         if (at >= b.Length) throw new InvalidDataException("Truncated HFE file");
+                        bytes[i] = Reverse(b[at]);
                         for (int k = 0; k < 8; k++) cells[i * 8 + k] = (byte)(b[at] >> k & 1);
                     }
+                    if (v3) { d.Tracks[c, h] = HfeV3.Decode(bytes); continue; }
                     CellTrack t = new CellTrack();
                     t.CellUs = 500.0 / rate;
                     t.Cells = cells;
@@ -299,8 +302,8 @@ namespace KryoFluxGui
             return two > one ? 2 : 1;
         }
 
-        /// <summary>Dump folder(s) to HFE. Extra folders are ignored: a revolution cannot be mixed.</summary>
-        public static string StreamsToHfe(string folder, string output)
+        /// <summary>Dump folder(s) to HFE. Extra folders are ignored: a revolution cannot be mixed. Version 3 keeps the weak bits.</summary>
+        public static string StreamsToHfe(string folder, string output, bool v3 = false)
         {
             SortedDictionary<int, string> files = FindTracks(folder);
             if (files.Count == 0) throw new InvalidDataException("No stream files in " + folder);
@@ -317,7 +320,7 @@ namespace KryoFluxGui
                 if (a.GoodCount > 0) single += a.Fm ? 1 : -1;
                 if (a.GoodCount > 0) { maxTrack = Math.Max(maxTrack, f.Key / 2); if (f.Key % 2 == 1) heads = 2; }
             }
-            int step = DetectStep(an), cyl = maxTrack / step + 1, lost = 0, rate = 0;
+            int step = DetectStep(an), cyl = maxTrack / step + 1, lost = 0, rate = 0, weak = 0;
             CellDisk d = new CellDisk(cyl, heads);
             for (int c = 0; c < cyl; c++)
                 for (int h = 0; h < heads; h++)
@@ -326,6 +329,7 @@ namespace KryoFluxGui
                     if (!fl.ContainsKey(key)) continue;
                     byte[] cells = Mfm.BestRevolution(fl[key], an[key], out good);
                     if (cells == null) continue;
+                    if (v3) { int w = HfeV3.MarkWeak(fl[key], an[key], cells); weak += w; lost -= w; }
                     lost += an[key].Best().Count - good;
                     int r = an[key].MfmCellUs < 1.33 ? 500 : 250;
                     if (an[key].GoodCount > 0) { if (rate != 0 && rate != r) throw new InvalidDataException("Mixed densities cannot be stored in one HFE"); rate = r; }
@@ -333,22 +337,38 @@ namespace KryoFluxGui
                     d.Tracks[c, h].Cells = cells;
                 }
             if (rate == 0) throw new InvalidDataException("No MFM or FM sectors found: only disks with them can become an HFE");
-            SaveHfe(d, rate, output, single > 0);
+            if (v3) HfeV3.Save(d, rate, output, single > 0); else SaveHfe(d, rate, output, single > 0);
             string msg = string.Format("HFE created: {0} cylinders, {1} side(s).", cyl, heads);
             if (lost > 0) msg += " " + string.Format("Warning: {0} sectors are damaged in the chosen revolution.", lost);
+            if (weak > 0) msg += " " + string.Format("Sectors with weak bits, or damaged: {0}. The emulator will change those bits at every revolution.", weak);
             return msg;
+        }
+
+        /// <summary>The same byte with the first bit last.</summary>
+        public static byte Reverse(byte x)
+        {
+            int r = 0;
+            for (int k = 0; k < 8; k++) r = r << 1 | x >> k & 1;
+            return (byte)r;
+        }
+
+        /// <summary>The first 1024 bytes of an HFE, still without the list of the tracks.</summary>
+        public static byte[] HfeHeader(CellDisk d, int rate, bool fm, string signature)
+        {
+            byte[] head = new byte[1024];
+            for (int i = 0; i < head.Length; i++) head[i] = 0xFF;
+            System.Text.Encoding.ASCII.GetBytes(signature).CopyTo(head, 0);
+            head[8] = 0; head[9] = (byte)d.Cylinders; head[10] = (byte)d.Heads; head[11] = (byte)(fm ? 2 : 0);
+            head[12] = (byte)rate; head[13] = (byte)(rate >> 8); head[14] = head[15] = 0;
+            head[16] = (byte)(rate >= 500 ? 1 : 7); // GENERIC_SHUGART_DD / IBMPC_HD
+            head[17] = 1; head[18] = 1; head[19] = 0;
+            return head;
         }
 
         /// <summary>fm: the disk is in single density. Its cells are stored like the others, but the header tells it.</summary>
         public static void SaveHfe(CellDisk d, int rate, string output, bool fm = false)
         {
-            byte[] head = new byte[1024];
-            for (int i = 0; i < head.Length; i++) head[i] = 0xFF;
-            System.Text.Encoding.ASCII.GetBytes("HXCPICFE").CopyTo(head, 0);
-            head[8] = 0; head[9] = (byte)d.Cylinders; head[10] = (byte)d.Heads; head[11] = (byte)(fm ? 2 : 0);
-            head[12] = (byte)rate; head[13] = (byte)(rate >> 8); head[14] = head[15] = 0;
-            head[16] = (byte)(rate >= 500 ? 1 : 7); // GENERIC_SHUGART_DD / IBMPC_HD
-            head[17] = 1; head[18] = 1; head[19] = 0;
+            byte[] head = HfeHeader(d, rate, fm, "HXCPICFE");
             using (MemoryStream body = new MemoryStream())
             {
                 int block = 2;

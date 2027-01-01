@@ -421,6 +421,7 @@ namespace KryoFluxGui
         static readonly Conversion
             ToRaw = new Conversion("RAW dump", "raw", "Only the RAW files, which keep everything the drive has read. They can become an image at any time."),
             ToHfe = new Conversion("HFE", "hfe", "For floppy emulators. Keeps the best revolution of every track, so most protections of PC-type disks survive, but not weak bits."),
+            ToHfe3 = new Conversion("HFE v3 (weak bits)", "hfe3", "For Gotek and HxC emulators that read HFE version 3. Like HFE, but the sectors that change at every revolution stay weak: the emulator changes them too. Use HFE for the other disks."),
             ToApd = new Conversion("APD (Archimedes)", "apd", "For Archimedes emulators. Keeps the best revolution of every track, single density included, so most protections survive, but not weak bits."),
             ToD88 = new Conversion("D88", "d88", "For the emulators of Japanese computers. Keeps the number, the density and the wrong checksums of every sector, so odd formats survive, but not the most complex protections."),
             ToImd = new Conversion("IMD (ImageDisk)", "imd", "For CP/M and other old computers, single density included. Keeps the number, the size and the state of every sector, so odd formats survive, but not the most complex protections."),
@@ -439,6 +440,7 @@ namespace KryoFluxGui
             if (type == "9" && extension == ".po") l.Add(To2mg);
             if (type != "4" && type != "3") return l;
             l.Add(ToHfe);
+            l.Add(ToHfe3);
             if (extension == ".adf") l.Add(ToApd);
             if (type == "3" || type == "4") l.Add(ToImd);
             if (type == "4" && Array.IndexOf(new string[] { ".xdf", ".hdm", ".2d", ".img" }, extension) >= 0) l.Add(ToD88);
@@ -469,6 +471,7 @@ namespace KryoFluxGui
             new Conversion("To sector image (XDF, IMG...)", "img", "From DIM, D88, FDD, FDI, IMD, TD0, STX, 2MG, HFE, APD or another sector image to XDF, HDM, IMG, ST, MGT, DSK, PO or Archimedes ADF. A copy protection is lost."),
             new Conversion("To DIM (X68000)", "dim", "For X68000 emulators, from 1.2M and 1.44M disks. Holds only the sectors, like XDF: a copy protection is lost."),
             new Conversion("To HFE", "hfe", "For floppy emulators, from a sector image, DIM, D88, FDD, FDI, IMD, TD0 or APD."),
+            new Conversion("To HFE v3 (weak bits)", "hfe3", "For Gotek and HxC emulators that read HFE version 3, from an STX. Keeps the weak bits and the changes of speed."),
             new Conversion("To D88", "d88", "For the emulators of Japanese computers, from a sector image, DIM, FDD, FDI, IMD, TD0 or HFE. Every sector keeps its number and its state."),
             new Conversion("To IMD (ImageDisk)", "imd", "For CP/M and other old computers, from any image with MFM or FM sectors. Every sector keeps its number, its size and its state."),
             new Conversion("To 2MG (Apple II, IIgs)", "2mg", "For the emulators of the Apple IIgs, from an 800K PO or DiskCopy image."),
@@ -823,7 +826,7 @@ namespace KryoFluxGui
             if (!File.Exists(dtcPath.Text)) tabs.SelectedIndex = tabs.TabCount - 1; // nothing works without it
             ShowDriveLimit();
             readFolder.Text = settings["folder"] != "" ? settings["folder"] : Path.Combine(appFolder, "images");
-            if (Array.IndexOf(new string[] { "raw", "hfe", "apd", "d88", "imd", "duf" }, settings["destination"]) >= 0) wantedTarget = settings["destination"];
+            if (Array.IndexOf(new string[] { "raw", "hfe", "hfe3", "apd", "d88", "imd", "duf" }, settings["destination"]) >= 0) wantedTarget = settings["destination"];
             saveLog.Checked = settings["savelog"] != "0"; sound.Checked = settings["sound"] != "0"; pack7z.Checked = settings["pack"] == "1";
             FillPresets(settings["profile"] == "RAW only (any disk)" ? "Unknown disk" : settings["profile"] == "PC-98 / FM Towns 1.2M" ? "PC-98 1.2M" : settings["profile"]);
             int k;
@@ -1353,7 +1356,7 @@ namespace KryoFluxGui
                 string root = Path.GetFullPath(readFolder.Text), folder = Path.Combine(root, name);
                 string archive = pack7z.Checked ? folder + ".7z" : null, stage = archive != null && target != "raw" ? Path.Combine(TempFiles.NewFolder("pack"), name) : null;
                 string output = stage == null ? folder : Path.Combine(stage, name);
-                string image = target == "image" ? output + p.Extension : null, converted = target == "raw" || target == "image" ? null : output + "." + target;
+                string image = target == "image" ? output + p.Extension : null, converted = target == "raw" || target == "image" ? null : output + "." + ExtensionOf(target);
                 // Existing dumps are never overwritten.
                 string logFile = Path.Combine(folder, name + ".log"); // alone, it is what remains of a reading that failed
                 if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length > (File.Exists(logFile) ? 1 : 0)) throw new IOException("This disk already exists, choose another name: " + folder);
@@ -1398,7 +1401,7 @@ namespace KryoFluxGui
                 }
                 if (own != "")
                 {
-                    string file = output + (target == "image" ? p.Extension : "." + target);
+                    string file = output + (target == "image" ? p.Extension : "." + ExtensionOf(target));
                     if (File.Exists(file)) throw new IOException("The image already exists: " + file);
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
                     StoreSettings();
@@ -1610,7 +1613,7 @@ namespace KryoFluxGui
             Directory.CreateDirectory(stage);
             try
             {
-                ConvertDump(own, packedFolder, Path.Combine(stage, name) + (packedTarget == "image" ? packedProfile.Extension : "." + packedTarget));
+                ConvertDump(own, packedFolder, Path.Combine(stage, name) + (packedTarget == "image" ? packedProfile.Extension : "." + ExtensionOf(packedTarget)));
                 CopyLogs(packedFolder, stage);
                 PackDump(stage, packedFile);
             }
@@ -2364,9 +2367,11 @@ namespace KryoFluxGui
             return p.ImageType == "4" && p.Side == "" && (p.SectorSize == "2" || p.SectorSize == "3") ? "img" : "";
         }
 
+        static string ExtensionOf(string target) { return target == "hfe3" ? "hfe" : target; }
+
         static string ConvertDump(string target, string folder, string output)
         {
-            if (target == "hfe") return DiskConvert.StreamsToHfe(folder, output);
+            if (target == "hfe" || target == "hfe3") return DiskConvert.StreamsToHfe(folder, output, target == "hfe3");
             if (target == "apd") return Apd.FromStreams(folder, output);
             List<string> all = new List<string>(); all.Add(folder);
             all.AddRange(Directory.GetDirectories(folder, "reread-*")); all.AddRange(Directory.GetDirectories(folder, "replaced-*"));
@@ -2402,7 +2407,7 @@ namespace KryoFluxGui
         void ConvertImage(string source, string target)
         {
             if (target == "trim") { Trim(source); return; }
-            string result = null, suggested = target, filter = target.ToUpperInvariant() + "|*." + target;
+            string result = null, suggested = ExtensionOf(target), filter = suggested.ToUpperInvariant() + "|*." + suggested;
             if (target == "img")
             {
                 bool x68 = source.EndsWith(".dim", StringComparison.OrdinalIgnoreCase) || D88.Is(source) && presetBox.Text.StartsWith("Sharp"), arc = Geometry.Archimedes(source, new FileInfo(source).Length) != null
