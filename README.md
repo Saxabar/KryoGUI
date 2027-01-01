@@ -12,10 +12,20 @@ Version 0.9. Website: https://saxabar.github.io/KryoGUI/
 on an Amiga and on a Macintosh 128K. The Files page works with PC floppies in 3.5" and 5.25" drives and with an 800K Archimedes one
 (ADFS D).
 
+## Without a KryoFlux board
+
+The board and DTC are needed only to read, write, format and check real disks. Everything that works on files needs neither of them:
+opening images and RAW dumps, listing, extracting and changing files, converting images, the track map, the flux graph and the protection report.
+
+So it can help also those who have a [Greaseweazle](https://github.com/keirf/greaseweazle) or another board, or only an emulator or a Gotek.
+KryoGUI does not drive the other boards, but it can share files with their programs. The one of Greaseweazle saves KryoFlux streams when the name
+of the file ends with the track and the side, like `disk00.0.raw`: KryoGUI opens the same kind of files. In the other direction, that program accepts
+RAW files, HFE and many other images that KryoGUI creates. SCP files are not supported. IPF and G64 images can only be written, with DTC.
+
 ## Requirements
 
 - .NET Framework 4 (included in Windows 8 and later, installable on Windows 7).
-- [KryoFlux DTC](https://www.kryoflux.com/?page=download) 3.50, with its firmware file and `CAPSImg.dll` in the same folder.
+- To use a KryoFlux board: [DTC](https://www.kryoflux.com/?page=download) 3.50, with its firmware file and `CAPSImg.dll` in the same folder.
 
 ## Build
 
