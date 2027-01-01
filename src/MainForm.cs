@@ -55,8 +55,7 @@ namespace KryoFluxGui
         string logPath; // log file of the operation in progress, saved when it ends
         internal CheckBox saveLog, pack7z, sound;
         internal static Action<bool> PlaySound = Boing.Play;
-        string packedFolder = "", packedFile = "", packedTarget = ""; // files of the last disk read into a 7z archive, in a temporary folder, the archive and what it holds
-        Profile packedProfile;
+        string packedFolder = "", packedFile = ""; // files of the last disk read into a 7z archive, in a temporary folder, and the archive
         Form diskWindow;
         bool outputFailed;
         string writeWord = "written";  // "written" or "formatted", for the final messages
@@ -349,7 +348,7 @@ namespace KryoFluxGui
             NoteRow(t, readNote);
             readFolder = PathRow(t, "Folder", delegate { PickFolder(readFolder); });
             pack7z = new CheckBox(); pack7z.Text = "7z"; pack7z.AutoSize = true; pack7z.Anchor = AnchorStyles.Left;
-            new ToolTip().SetToolTip(pack7z, "Puts what is chosen as the destination in <disk name>.7z, with the log when it is saved.");
+            new ToolTip().SetToolTip(pack7z, "Puts what is chosen as the destination in <disk name>.7z, with the log when it is saved.\r\nTracks cannot be imported or read again while it is on.");
             pack7z.CheckedChanged += delegate { SetBusy(busy); };
             readName = new TextBox(); Row(t, "Disk name", readName, pack7z); lockable.Add(readName); lockable.Add(pack7z);
             startTrack = Number(0, 83, 0); endTrack = Number(0, 83, 83);
@@ -1330,8 +1329,8 @@ namespace KryoFluxGui
             string what = write ? "Write" : "Read", track = "track " + TrackName(key);
             menu.Items.Clear();
             menu.Items.Add("Export " + track + (dump ? "..." : " (RAW dumps only)"), null, delegate { ExportTrack(key); }).Enabled = dump && map.AnalysisOf(key) != null;
-            menu.Items.Add("Import " + track + (dump ? "..." : " (RAW dumps only)"), null, delegate { ImportTrack(key); }).Enabled = dump && CanChangeDump;
-            menu.Items.Add("Re-read " + track + (!dump ? " (RAW dumps only)" : FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = dump && FromDrive && CanChangeDump;
+            menu.Items.Add("Import " + track + (!dump ? " (RAW dumps only)" : WithArchive ? " (not with 7z)" : "..."), null, delegate { ImportTrack(key); }).Enabled = dump && CanChangeDump;
+            menu.Items.Add("Re-read " + track + (!dump ? " (RAW dumps only)" : WithArchive ? " (not with 7z)" : FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = dump && FromDrive && CanChangeDump;
             if (!choose) return true;
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(string.Format("{0} from track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Start, key); });
@@ -1367,8 +1366,11 @@ namespace KryoFluxGui
             SetStatus(string.Format("{0}: tracks {1}-{2}, sides {3}.", write ? "Write" : "Read", first.Value, last.Value, side.Text));
         }
 
-        /// <summary>The changes to a dump taken out of an archive would be lost, except for the one just read into it. A disk being checked can be read again.</summary>
-        bool CanChangeDump { get { return !IsTemporary(dumpFolder) || dumpFolder == packedFolder || dumpFolder == checkFolder; } }
+        /// <summary>The changes to a dump taken out of an archive would be lost. A disk being checked can be read again.</summary>
+        bool CanChangeDump { get { return dumpFolder == checkFolder || !WithArchive && !IsTemporary(dumpFolder); } }
+
+        /// <summary>A 7z archive is never written again, so with it tracks are not imported or read again. Check only makes none.</summary>
+        bool WithArchive { get { return dumpFolder != checkFolder && (pack7z.Checked || packedFolder != "" && dumpFolder == packedFolder); } }
 
         static string TrackName(int key) { return string.Format("{0:00}.{1}", key / 2, key % 2); }
 
@@ -1423,7 +1425,7 @@ namespace KryoFluxGui
                 if ((there || other != "") && Ask.Show(string.Format("{0} track {1} {2} this file?\r\n\r\n{3}{4}{5}", there ? "Replace" : "Add", name, there ? "of this dump with" : "to this dump from", input, other,
                     there ? "\r\n\r\nThe present track is kept in an \"imported\" folder of the dump." : ""), Text, MessageBoxButtons.YesNo, other != "" ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
                 string target = there ? tracks[key] : NewTrack(folder, tracks, key);
-                string saved = "", problem = ""; DiskSource disk = null; Volume v = null;
+                string problem = ""; DiskSource disk = null; Volume v = null;
                 bool source = sourceIsDump && !FromDrive;
                 SetStatus("Importing the track...");
                 Background(delegate
@@ -1443,7 +1445,6 @@ namespace KryoFluxGui
                         File.Move(old, Path.Combine(to, Path.GetFileName(old)));
                     }
                     File.Move(temporary, target);
-                    saved = UpdateArchive(folder, "import");
                     if (!source) v = OpenVolume(folder, out disk, out problem);
                 }, delegate(Exception e)
                 {
@@ -1453,9 +1454,9 @@ namespace KryoFluxGui
                     LoadDump(folder, true, delegate
                     {
                         map.Select(key);
-                        if (source) { DescribeDump(folder, m + saved); return; }
+                        if (source) { DescribeDump(folder, m); return; }
                         ShowVolume(disk, v, problem);
-                        SetStatus(m + " " + Summary() + saved);
+                        SetStatus(m + " " + Summary());
                     });
                 });
             });
@@ -2068,7 +2069,7 @@ namespace KryoFluxGui
                     v = OpenVolume(now, out disk, out problem);
                 }, delegate(Exception e)
                 {
-                    if (now != folder) { dumpFolder = packedFolder = now; packedFile = archive; packedTarget = target; packedProfile = p; }
+                    if (now != folder) { dumpFolder = packedFolder = now; packedFile = archive; }
                     if (disk != null) disk.Name = ShownName(now);
                     if (e == null) ShowVolume(disk, v, problem);
                     if (now != folder) { Log("7z archive created: " + archive); if (old != "") RemoveFolder(Path.GetDirectoryName(old)); }
@@ -2123,22 +2124,6 @@ namespace KryoFluxGui
                 if (File.Exists(Path.Combine(d, "reread.log"))) File.Copy(Path.Combine(d, "reread.log"), Path.Combine(stage, Path.GetFileName(d) + ".log"));
         }
 
-        /// <summary>Makes again the image of the last archive, now that some tracks are better.</summary>
-        void PackAgain()
-        {
-            string name = Path.GetFileName(packedFolder), own = OwnTarget(packedProfile, packedTarget, packedFolder);
-            if (own == "") throw new NotSupportedException("only DTC can make this image, from the RAW files as the source");
-            string stage = Path.Combine(TempFiles.NewFolder("pack"), name);
-            Directory.CreateDirectory(stage);
-            try
-            {
-                ConvertDump(own, packedFolder, Path.Combine(stage, name) + (packedTarget == "image" ? packedProfile.Extension : "." + ExtensionOf(packedTarget)));
-                CopyLogs(packedFolder, stage);
-                PackDump(stage, packedFile);
-            }
-            finally { RemoveFolder(Path.GetDirectoryName(stage)); }
-        }
-
         static void CopyFolder(string from, string to)
         {
             Directory.CreateDirectory(to);
@@ -2155,7 +2140,7 @@ namespace KryoFluxGui
         {
             int good = map.Count(TrackState.Good), unstable = map.Count(TrackState.Unstable), bad = map.Count(TrackState.Bad);
             string s = string.Format("Good tracks: {0}, unstable: {1}, with errors: {2}.", good, unstable, bad);
-            if (unstable + bad > 0) s += " You can re-read the doubtful ones.";
+            if (unstable + bad > 0 && CanChangeDump) s += " You can re-read the doubtful ones.";
             return s;
         }
 
@@ -2607,7 +2592,6 @@ namespace KryoFluxGui
         {
             int better = 0, seen = 0;
             bool stopped = stopping;
-            string saved = "";
             Background(delegate
             {
                 string aside = null;
@@ -2629,37 +2613,21 @@ namespace KryoFluxGui
                     File.Copy(f.Value, target);
                     better++;
                 }
-                saved = UpdateArchive(folder, "reread");
             }, delegate(Exception e)
             {
                 if (e != null) { if (!stopped) Ring(false); Fail(e); return; }
                 LoadDump(folder, true, delegate
                 {
-                    if (!stopped) Ring(seen > 0 && saved == "" && (only < 0 ? map.Count(TrackState.Bad) == 0 : map.Get(only) != TrackState.Bad));
+                    if (!stopped) Ring(seen > 0 && (only < 0 ? map.Count(TrackState.Bad) == 0 : map.Get(only) != TrackState.Bad));
                     string m = string.Format("Re-read {0} tracks, improved {1}. ", seen, better);
                     if (only >= 0)
                     {
                         map.Select(only);
                         m = "Track " + TrackName(only) + (seen == 0 ? " was not read. " : better == 0 ? " read again, but not better: the earlier reading stays. " : " read again: the new reading is better and was kept. ");
                     }
-                    SetStatus(m + Summary() + saved);
+                    SetStatus(m + Summary());
                 });
             });
-        }
-
-        /// <summary>Makes the 7z archive again when the dump is the one just read into it. Returns what to tell when this fails.</summary>
-        string UpdateArchive(string folder, string reason)
-        {
-            if (folder != packedFolder) return "";
-            try { if (packedTarget == "raw") PackDump(folder, packedFile); else PackAgain(); return ""; }
-            catch (Exception e)
-            {
-                if (!IsExpected(e) && !(e is OutOfMemoryException)) throw;
-                // The new tracks must not be lost with the temporary folder.
-                string loose = NewSubfolder(Path.GetDirectoryName(packedFile), Path.GetFileNameWithoutExtension(packedFile) + " " + reason);
-                CopyFolder(folder, loose);
-                return " The 7z archive could not be updated (" + e.Message + "): all the files are in " + loose + ".";
-            }
         }
 
         // ---------------------------------------------------------------- write

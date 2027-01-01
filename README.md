@@ -78,7 +78,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   replaced one is moved to a `replaced-N` folder.
 - **One track of a dump**: right-click it in the map. `Export track` saves its stream file, such as `track40.1.raw`; `Import track` puts a
   stream file in its place, or adds the track when the dump does not have it. All that the dump had of that track, earlier readings included, is moved to an
-  `imported-N` folder and not used any more. A dump in an archive can only be exported from, unless it has just been read into it.
+  `imported-N` folder and not used any more. A dump in an archive can only be exported from.
   `Re-read track` reads only that track and side again, good or not, with the revolutions set next to `Re-read doubtful tracks`, and keeps the better
   capture: open the dump, then choose the drive that holds the disk as the source.
 - **Write**: IPF, ADF, G64 and stream files directly; IMG, ST, MGT, SAD (SAM Coupe), HDM, XDF, 2HD, DIM (X68000), D88 (`.d88`, `.d77`, `.d68`, `.88d`), FDD (PC-98 images of Virtual98), FDI (PC-98 images of Anex86, and those of the ZX Spectrum), TRD and SCL (Spectrum TR-DOS), IMD (ImageDisk), TD0 (Teledisk), STX (Atari ST), 2MG and PO (Apple II, 800K), DSK (plain sector images of MSX disks) HFE (versions 1 and 3),
@@ -223,7 +223,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **7z** (next to the disk name, in the Read page): what is chosen as the destination goes in `<disk name>.7z`, inside a folder with the name of the
   disk, with the log when it is saved. With `RAW dump` the archive holds the RAW files, with another destination only the image: then the RAW
   files are deleted when another disk is read or the program ends. The archive is read again and compared before anything is deleted; when it
-  or the image cannot be made, the RAW files stay in their folder. Doubtful tracks can still be read again, and the archive is updated.
+  or the image cannot be made, the RAW files stay in their folder. The archive is never changed afterwards:
+  while `7z` is on, and for a disk read into an archive, `Import track`, `Re-read track` and `Re-read doubtful tracks` are off.
   A reading that was stopped is not archived. It also works for the images made from a dump. No other program is needed, and 7-Zip can open the archives.
 - Settings, window size included, are saved in `KryoGUI.ini`, next to the program, when it is closed. The first time, those of `kryoflux-gui.ini`
   (the name up to version 0.6) are copied.
