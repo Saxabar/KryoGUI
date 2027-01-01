@@ -1277,7 +1277,7 @@ namespace KryoFluxGui
 
         enum Range { Start, End, Only, OnlySide, All }
 
-        /// <summary>Right click on a track of the map: the tracks to read or to write, for the page that is open.</summary>
+        /// <summary>Right click on a track of the map: the tracks to read or to write, for the page that is open, and the file of this track.</summary>
         ContextMenuStrip TrackMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -1292,10 +1292,17 @@ namespace KryoFluxGui
 
         bool FillTrackMenu(ContextMenuStrip menu, int key)
         {
-            bool write = tabs.SelectedIndex == 1;
-            if (tabs.SelectedIndex > 1 || !(write ? writeStart : startTrack).Enabled) return false;
-            string what = write ? "Write" : "Read";
+            bool write = tabs.SelectedIndex == 1, choose = tabs.SelectedIndex < 2 && (write ? writeStart : startTrack).Enabled, dump = dumpFolder != "" && !busy;
+            if (!choose && !dump) return false;
+            string what = write ? "Write" : "Read", track = string.Format("track {0:00}.{1}", key / 2, key % 2);
             menu.Items.Clear();
+            if (dump)
+            {
+                menu.Items.Add("Export " + track + "...", null, delegate { ExportTrack(key); }).Enabled = map.AnalysisOf(key) != null;
+                menu.Items.Add("Import " + track + "...", null, delegate { ImportTrack(key); }).Enabled = !IsTemporary(dumpFolder) || dumpFolder == packedFolder;
+                if (!choose) return true;
+                menu.Items.Add(new ToolStripSeparator());
+            }
             menu.Items.Add(string.Format("{0} from track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Start, key); });
             menu.Items.Add(string.Format("{0} up to track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.End, key); });
             menu.Items.Add(new ToolStripSeparator());
@@ -1326,6 +1333,88 @@ namespace KryoFluxGui
                 if (range == Range.OnlySide) side.SelectedIndex = key % 2 + 1;
             }
             SetStatus(string.Format("{0}: tracks {1}-{2}, sides {3}.", write ? "Write" : "Read", first.Value, last.Value, side.Text));
+        }
+
+        /// <summary>Saves the stream file of a track of the dump.</summary>
+        void ExportTrack(int key)
+        {
+            Guard(delegate
+            {
+                string file;
+                if (!DiskConvert.FindTracks(dumpFolder).TryGetValue(key, out file)) throw new ArgumentException("The dump does not have this track.");
+                string output = AskSave("KryoFlux stream|*.raw", Path.Combine(IsTemporary(dumpFolder) ? readFolder.Text : Path.GetDirectoryName(dumpFolder), string.Format("track{0:00}.{1}.raw", key / 2, key % 2)));
+                if (output == null) return;
+                if (string.Equals(Path.GetFullPath(output), Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("This is the file of the dump: choose another folder or name.");
+                File.Copy(file, output, true);
+                string m = string.Format("Track {0:00}.{1} saved: {2}", key / 2, key % 2, output);
+                Log(m); SetStatus(m);
+            });
+        }
+
+        internal Func<string, string> AskTrack = delegate(string title)
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = title; d.Filter = "KryoFlux stream|*.raw";
+                return d.ShowDialog(Form.ActiveForm) == DialogResult.OK ? d.FileName : null;
+            }
+        };
+
+        /// <summary>Puts a stream file in the dump as one of its tracks. What the dump had of this track is moved aside, never deleted.</summary>
+        void ImportTrack(int key)
+        {
+            Guard(delegate
+            {
+                string folder = dumpFolder, name = string.Format("{0:00}.{1}", key / 2, key % 2);
+                string input = AskTrack("File for track " + name);
+                if (input == null) return;
+                byte[] data = File.ReadAllBytes(input);
+                FluxStream flux = FluxStream.Parse(data);
+                if (flux.Flux.Length == 0 || flux.IndexTime.Length < 2) throw new InvalidDataException("This is not a stream file with a whole revolution: " + input);
+                SortedDictionary<int, string> tracks = DiskConvert.FindTracks(folder);
+                bool there = tracks.ContainsKey(key);
+                System.Text.RegularExpressions.Match own = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(input), @"(\d\d\.[01])\.raw$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                string other = own.Success && own.Groups[1].Value != name ? "\r\n\r\nThe name of the file is that of track " + own.Groups[1].Value + "." : "";
+                if ((there || other != "") && Ask.Show(string.Format("{0} track {1} {2} this file?\r\n\r\n{3}{4}{5}", there ? "Replace" : "Add", name, there ? "of this dump with" : "to this dump from", input, other,
+                    there ? "\r\n\r\nThe present track is kept in an \"imported\" folder of the dump." : ""), Text, MessageBoxButtons.YesNo, other != "" ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+                string target = there ? tracks[key] : null;
+                foreach (string f in tracks.Values) if (target == null) target = Path.Combine(folder, Path.GetFileName(f).Substring(0, Path.GetFileName(f).Length - "00.0.raw".Length) + name + ".raw");
+                string saved = "", problem = ""; DiskSource disk = null; Volume v = null;
+                bool source = sourceIsDump && !FromDrive;
+                SetStatus("Importing the track...");
+                Background(delegate
+                {
+                    // The other readings go too: their sectors would be used together with those of the new track.
+                    string aside = NewSubfolder(folder, "imported");
+                    List<string> from = new List<string>(); from.Add(folder);
+                    from.AddRange(Directory.GetDirectories(folder, "reread-*")); from.AddRange(Directory.GetDirectories(folder, "replaced-*"));
+                    string temporary = target + ".new";
+                    File.WriteAllBytes(temporary, data);
+                    foreach (string d in from)
+                    {
+                        string old;
+                        if (!DiskConvert.FindTracks(d).TryGetValue(key, out old)) continue;
+                        string to = d == folder ? aside : Path.Combine(aside, Path.GetFileName(d));
+                        Directory.CreateDirectory(to);
+                        File.Move(old, Path.Combine(to, Path.GetFileName(old)));
+                    }
+                    File.Move(temporary, target);
+                    saved = UpdateArchive(folder, "import");
+                    if (!source) v = OpenVolume(folder, out disk, out problem);
+                }, delegate(Exception e)
+                {
+                    if (e != null) { Fail(e); return; }
+                    string m = "Track " + name + " imported.";
+                    Log(m + " " + input);
+                    LoadDump(folder, true, delegate
+                    {
+                        map.Select(key);
+                        if (source) { DescribeDump(folder, m + saved); return; }
+                        ShowVolume(disk, v, problem);
+                        SetStatus(m + " " + Summary() + saved);
+                    });
+                });
+            });
         }
 
         void SetWrittenTracks()
@@ -2086,7 +2175,7 @@ namespace KryoFluxGui
                 entries.RemoveAll(delegate(string d)
                 {
                     string name = Path.GetFileName(d);
-                    return (name.StartsWith("reread-") || name.StartsWith("replaced-")) && entries.Contains(Path.GetDirectoryName(d));
+                    return (name.StartsWith("reread-") || name.StartsWith("replaced-") || name.StartsWith("imported-")) && entries.Contains(Path.GetDirectoryName(d));
                 });
                 if (entries.Count == 0) throw new InvalidDataException(problem != "" ? problem : "This archive has no disk image and no RAW dump with KryoFlux track names.");
             }, delegate(Exception e)
@@ -2168,7 +2257,7 @@ namespace KryoFluxGui
             SetSource(folder, true);
             readName.Text = DumpName(folder); // for the image that can be created from it
             Log("Opened: " + ShownName(folder));
-            DescribeDump(folder);
+            DescribeDump(folder, "Dump opened.");
         }
 
         /// <summary>What a dump holds, shown under the preset.</summary>
@@ -2203,7 +2292,7 @@ namespace KryoFluxGui
         }
 
         /// <summary>Tells the format of a dump and fills the Files page.</summary>
-        void DescribeDump(string folder)
+        void DescribeDump(string folder, string done)
         {
             FormatDetector r = null; bool first = false; DiskSource disk = null; Volume v = null; string problem = "";
             SetStatus("Analyzing...");
@@ -2221,7 +2310,7 @@ namespace KryoFluxGui
                 if (problem != "") Log("Files not listed: " + problem);
                 Log(s);
                 ShowVolume(disk, v, problem != "" ? problem : s);
-                SetStatus("Dump opened. " + Summary());
+                SetStatus(done + " " + Summary());
             });
         }
 
@@ -2460,16 +2549,7 @@ namespace KryoFluxGui
                     File.Copy(f.Value, target);
                     better++;
                 }
-                if (folder != packedFolder) return;
-                try { if (packedTarget == "raw") PackDump(folder, packedFile); else PackAgain(); }
-                catch (Exception e)
-                {
-                    if (!IsExpected(e) && !(e is OutOfMemoryException)) throw;
-                    // The new readings must not be lost with the temporary folder.
-                    string loose = NewSubfolder(Path.GetDirectoryName(packedFile), Path.GetFileNameWithoutExtension(packedFile) + " reread");
-                    CopyFolder(folder, loose);
-                    saved = " The 7z archive could not be updated (" + e.Message + "): all the files are in " + loose + ".";
-                }
+                saved = UpdateArchive(folder, "reread");
             }, delegate(Exception e)
             {
                 if (e != null) { if (!stopped) Ring(false); Fail(e); return; }
@@ -2479,6 +2559,21 @@ namespace KryoFluxGui
                     SetStatus(string.Format("Re-read {0} tracks, improved {1}. ", seen, better) + Summary() + saved);
                 });
             });
+        }
+
+        /// <summary>Makes the 7z archive again when the dump is the one just read into it. Returns what to tell when this fails.</summary>
+        string UpdateArchive(string folder, string reason)
+        {
+            if (folder != packedFolder) return "";
+            try { if (packedTarget == "raw") PackDump(folder, packedFile); else PackAgain(); return ""; }
+            catch (Exception e)
+            {
+                if (!IsExpected(e) && !(e is OutOfMemoryException)) throw;
+                // The new tracks must not be lost with the temporary folder.
+                string loose = NewSubfolder(Path.GetDirectoryName(packedFile), Path.GetFileNameWithoutExtension(packedFile) + " " + reason);
+                CopyFolder(folder, loose);
+                return " The 7z archive could not be updated (" + e.Message + "): all the files are in " + loose + ".";
+            }
         }
 
         // ---------------------------------------------------------------- write
