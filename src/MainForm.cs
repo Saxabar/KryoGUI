@@ -38,6 +38,7 @@ namespace KryoFluxGui
         string liveFolder;             // dump folder analysed track by track while reading
         int lastKey = -1;
         string dumpFolder = "";        // dump shown in the map
+        string checkFolder = "";       // temporary files of the last disk that was only checked
         Dictionary<int, TrackState> imageTracks; // what DTC says while it converts a dump, null at any other time
         string sourceFile = "";        // image or folder of the dump opened as the source, kept while a drive is chosen
         bool sourceIsDump;
@@ -428,7 +429,8 @@ namespace KryoFluxGui
             ToD88 = new Conversion("D88", "d88", "For the emulators of Japanese computers. Keeps the number, the density and the wrong checksums of every sector, so odd formats survive, but not the most complex protections."),
             ToImd = new Conversion("IMD (ImageDisk)", "imd", "For CP/M and other old computers, single density included. Keeps the number, the size and the state of every sector, so odd formats survive, but not the most complex protections."),
             To2mg = new Conversion("2MG (Apple II, IIgs)", "2mg", "For the emulators of the Apple IIgs: the same sectors as a PO image, after a header."),
-            ToDuf = new Conversion("DUF (protected X68000)", "duf", "For XM6 Pro-68k, only for disks with the protection on track 4.1, such as Alien Syndrome. Creates the .duf image and a second file with that track: copy the second one to the Data folder of the emulator.");
+            ToDuf = new Conversion("DUF (protected X68000)", "duf", "For XM6 Pro-68k, only for disks with the protection on track 4.1, such as Alien Syndrome. Creates the .duf image and a second file with that track: copy the second one to the Data folder of the emulator."),
+            CheckOnly = new Conversion("Check only (nothing saved)", "check", "Reads the tracks and shows which are good, unstable or damaged, and the files. Nothing is saved: the files just read are deleted when another disk is checked or the program ends.");
 
         /// <summary>What can be made of a disk with this image type (DTC -i) and extension.</summary>
         static List<Conversion> TargetsFor(string type, string extension, bool fromDrive)
@@ -456,7 +458,9 @@ namespace KryoFluxGui
             string type = imageType.Text.Trim();
             fillingTargets = true;
             readTarget.Items.Clear();
-            foreach (Conversion c in FromImage ? new List<Conversion>() : TargetsFor(type, ImageExtension(type), FromDrive))
+            List<Conversion> all = FromImage ? new List<Conversion>() : TargetsFor(type, ImageExtension(type), FromDrive);
+            if (FromDrive) all.Add(CheckOnly);
+            foreach (Conversion c in all)
             {
                 readTarget.Items.Add(c);
                 if (c.Target == wantedTarget) readTarget.SelectedItem = c;
@@ -693,6 +697,8 @@ namespace KryoFluxGui
             }
             return l;
         }
+
+        void ClearFiles() { filesDisk = null; volume = null; fileList.Items.Clear(); labelBox.Text = ""; LocateFiles(); filesInfo.Text = ""; }
 
         void ShowFiles()
         {
@@ -1202,7 +1208,8 @@ namespace KryoFluxGui
         void StoreSettings()
         {
             settings["dtc"] = dtcPath.Text; settings["folder"] = readFolder.Text;
-            settings["drive"] = DriveIndex.ToString(); settings["destination"] = wantedTarget;
+            settings["drive"] = DriveIndex.ToString();
+            if (wantedTarget != "check") settings["destination"] = wantedTarget; // the next time a disk is expected to be saved
             settings["savelog"] = saveLog.Checked ? "1" : "0"; settings["sound"] = sound.Checked ? "1" : "0"; settings["pack"] = pack7z.Checked ? "1" : "0";
             settings["profile"] = presetBox.Text; settings["columns"] = fileList.Arrangement;
             settings["revolutions"] = revolutions.Value.ToString(); settings["rereadrevs"] = rereadRevs.Value.ToString();
@@ -1334,8 +1341,8 @@ namespace KryoFluxGui
             SetStatus(string.Format("{0}: tracks {1}-{2}, sides {3}.", write ? "Write" : "Read", first.Value, last.Value, side.Text));
         }
 
-        /// <summary>The changes to a dump taken out of an archive would be lost, except for the one just read into it.</summary>
-        bool CanChangeDump { get { return !IsTemporary(dumpFolder) || dumpFolder == packedFolder; } }
+        /// <summary>The changes to a dump taken out of an archive would be lost, except for the one just read into it. A disk being checked can be read again.</summary>
+        bool CanChangeDump { get { return !IsTemporary(dumpFolder) || dumpFolder == packedFolder || dumpFolder == checkFolder; } }
 
         static string TrackName(int key) { return string.Format("{0:00}.{1}", key / 2, key % 2); }
 
@@ -1578,11 +1585,13 @@ namespace KryoFluxGui
             if (ReadTarget != "image") foreach (Control c in imageOnly) c.Enabled = false;
             if (!FromDrive && ReadTarget != "image") sideBox.Enabled = false;
             if (FromImage) foreach (Control c in readOnly) c.Enabled = false;
+            bool check = ReadTarget == "check";
+            if (check) foreach (Control c in new Control[] { readFolder, readName, pack7z }) c.Enabled = false;
             if (to == null) readTarget.Enabled = readButton.Enabled = false;
-            readButton.Text = FromDrive ? "Read disk" : "Create image";
+            readButton.Text = check ? "Check disk" : FromDrive ? "Read disk" : "Create image";
             readNote.Text = FromImage ? "The source is already an image: it can be written or converted in the Write page."
                 : to == null ? "The kind of disk is not known, so there is nothing to make from this dump. Choose a preset to try one."
-                : to.Note + (!FromDrive || to.Target == "raw" ? "" : pack7z.Checked ? " Only this goes in the 7z archive: the RAW files are deleted when another disk is read or the program ends." : " The RAW files are kept too.");
+                : to.Note + (!FromDrive || to.Target == "raw" || check ? "" : pack7z.Checked ? " Only this goes in the 7z archive: the RAW files are deleted when another disk is read or the program ends." : " The RAW files are kept too.");
             Conversion file = writeDrive.SelectedItem as Conversion;
             if (file != null) foreach (Control c in diskOnly) c.Enabled = false;
             if (FromDrive) simulateButton.Enabled = writeButton.Enabled = false; // only a new format can be written
@@ -1807,6 +1816,7 @@ namespace KryoFluxGui
             {
                 Profile p = CurrentProfile();
                 string name = readName.Text.Trim(), target = ReadTarget;
+                if (target == "check") { StartCheck(p); return; }
                 if (name == "" || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.') == "") throw new ArgumentException("Type a valid disk name.");
                 p.End = Reachable(DriveIndex, p.End);
                 if (p.Start > p.End) throw new ArgumentException("The first track is after the last one.");
@@ -1832,6 +1842,22 @@ namespace KryoFluxGui
                 dumpFolder = folder; logPath = logFile;
                 RunDtc(args, folder, delegate { SaveLog(); FinishRead(folder, target, converted, archive, stage, p); });
             });
+        }
+
+        /// <summary>Reads the disk to a temporary folder, only to show its state.</summary>
+        void StartCheck(Profile p)
+        {
+            p.End = Reachable(DriveIndex, p.End);
+            if (p.Start > p.End) throw new ArgumentException("The first track is after the last one.");
+            if (!File.Exists(dtcPath.Text)) throw new FileNotFoundException("Choose DTC.exe in the Settings page first.");
+            string folder = TempFiles.NewFolder("check"), args = Dtc.ReadCommand(p, Path.Combine(folder, "track"), null, DriveIndex, p.Side == "0" ? 0 : p.Side == "1" ? 1 : 2);
+            StoreSettings();
+            ClearFiles();
+            if (checkFolder != "") RemoveFolder(checkFolder);
+            Directory.CreateDirectory(folder);
+            map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear();
+            dumpFolder = checkFolder = folder; logPath = null;
+            RunDtc(args, folder, delegate { FinishRead(folder, "check", null, null, null, p); });
         }
 
         /// <summary>
@@ -1915,7 +1941,7 @@ namespace KryoFluxGui
                 string folder = TempFiles.NewFolder("analyze");
                 Directory.CreateDirectory(folder);
                 map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear();
-                filesDisk = null; volume = null; fileList.Items.Clear(); labelBox.Text = ""; LocateFiles(); filesInfo.Text = sourceFormat.Text = "";
+                ClearFiles(); sourceFormat.Text = "";
                 filesDrive = DriveIndex;
                 Analyze(folder, new List<int>(), new int[] { 0, 0 });
             });
@@ -1977,6 +2003,11 @@ namespace KryoFluxGui
                 if (!stopped && files == 0) Ring(false);
                 if (stopped || files == 0) return;
                 bool good = map.Count(TrackState.Bad) == 0;
+                if (target == "check" && map.Count(TrackState.Good) + map.Count(TrackState.Unstable) + map.Count(TrackState.Bad) == 0)
+                {
+                    good = false;
+                    s = "Nothing could be checked: no sectors of a known format were found.";
+                }
                 string result = null, problem = "", now = folder, old = packedFolder; DiskSource disk = null; Volume v = null; Exception failure = null, unpacked = null;
                 if (archive != null) SetStatus("Creating the 7z archive...");
                 Background(delegate
@@ -2008,6 +2039,7 @@ namespace KryoFluxGui
                 }, delegate(Exception e)
                 {
                     if (now != folder) { dumpFolder = packedFolder = now; packedFile = archive; packedTarget = target; packedProfile = p; }
+                    if (disk != null) disk.Name = ShownName(now);
                     if (e == null) ShowVolume(disk, v, problem);
                     if (now != folder) { Log("7z archive created: " + archive); if (old != "") RemoveFolder(Path.GetDirectoryName(old)); }
                     if (unpacked != null)
@@ -2161,7 +2193,7 @@ namespace KryoFluxGui
         string DumpName(string folder) { return folder == archiveFolder ? Path.GetFileNameWithoutExtension(openedArchive) : Path.GetFileName(folder); }
 
         /// <summary>A path for the user: what comes from an archive is in a temporary folder.</summary>
-        string ShownName(string path) { return workFile != "" && path == workFile ? workName + " (not saved)" : packedFolder != "" && Inside(path, packedFolder) ? (packedFile + " > " + path.Substring(packedFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : FromArchive(path) ? (openedArchive + " > " + path.Substring(archiveFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : path; }
+        string ShownName(string path) { return checkFolder != "" && path == checkFolder ? "The disk just checked" : workFile != "" && path == workFile ? workName + " (not saved)" : packedFolder != "" && Inside(path, packedFolder) ? (packedFile + " > " + path.Substring(packedFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : FromArchive(path) ? (openedArchive + " > " + path.Substring(archiveFolder.Length).TrimStart('\\')).TrimEnd(' ', '>') : path; }
 
         /// <summary>The list of what an archive holds, only when there is something to choose.</summary>
         void ShowEntries() { entryBox.Visible = !FromDrive && archiveEntries.Count > 1 && FromArchive(sourceFile); }

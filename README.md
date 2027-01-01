@@ -33,6 +33,9 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **Read**: stream files plus an optional image. Existing dumps are never overwritten. DTC adds `_s0` or `_s1` to the name of
   single sided images. To re-read the doubtful tracks of a dump, open it and then choose the drive that holds the disk. This
   is not possible for a dump in an archive.
+- **Check a disk without saving it**: choose `Check only (nothing saved)` as the destination in the Read page. The chosen tracks are read and the
+  map, the sectors and the files are shown as after a normal reading, and single tracks can be read again or exported. The files just read stay in a temporary folder
+  until another disk is checked or the program ends. This tells whether the sectors are readable, not whether their content is the original one.
 - **Presets**: one list for reading, writing and formatting, in alphabetical order. PC, Amiga, Macintosh, Apple II, Atari ST and 8-bit, MSX, SAM Coupe,
   Spectrum and Amstrad, C64, X68000, PC-98, FM Towns, PC-88, BBC, Archimedes, samplers (Akai, Ensoniq, E-mu), CP/M and other
   computers, 8" disks, plus the image types of DTC for protected C64 disks. Many of them describe the usual
