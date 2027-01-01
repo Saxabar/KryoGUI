@@ -196,7 +196,8 @@ The code is limited to C# 5, the newest version that compiler supports.
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
   the RAW files must be kept. It does not name the protection, and damaged sectors can look like weak bits. C64 disks are
-  not analysed.
+  not analysed. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
+  made from the RAW files is cut in another place and may not work.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M
   drive or in a 3.5" 300 rpm drive, where the data is slowed down to keep its place on the disk.
 - **Image conversions** (in the Write page): the conversions that suit the image are added to the destinations. What starts from a RAW dump is in the Read page, what starts from an image file in the Write page.

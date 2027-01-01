@@ -20,6 +20,8 @@ namespace KryoFluxGui
             public int Cells;           // in one revolution, 0 when unknown
             public string Speed = "";   // cells of a different length in a part of the track
             public bool Unformatted, Recorded;
+            public List<double> Closes = new List<double>(); // where a recording without known sectors closes, in ms after the index
+            public double Turn;         // ms
         }
 
         public readonly List<string> Lines = new List<string>();
@@ -57,6 +59,11 @@ namespace KryoFluxGui
             if (t.A.Best().Count == 0)
             {
                 t.Unformatted = !t.Recorded || FormatDetector.IsUnformatted(s);
+                if (!t.Unformatted && s.IndexTime.Length > 1)
+                {
+                    t.Closes = Splice.Find(s);
+                    t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
+                }
             }
             else Measure(s, t);
             return t;
@@ -217,11 +224,35 @@ namespace KryoFluxGui
             foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
             Lines.Add(string.Format("Normal tracks: {0}, sectors {1} of {2} bytes, {3:0.00} us cells.", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed));
             foreach (KeyValuePair<string, List<int>> f in found) Lines.Add(TrackList(f.Value) + ": " + f.Key);
+            AddSplices(step, last, sides);
             if (Signs > 0) Verdict = string.Format("Unusual tracks: {0}. The disk is probably protected: keep the RAW files, a sector image cannot hold everything.", Signs);
             else if (Doubts > 0) Verdict = string.Format("Unreadable sectors on {0} track(s): damage, or weak bits of a protection. Clean the disk and read it again: if they stay the same, keep the RAW files.", Doubts);
             else Verdict = "No signs of protection: a sector image is enough.";
             if (last / step < 34) Verdict = Signs + Doubts > 0 ? Verdict + string.Format(" Only the first {0} cylinders were checked.", last / step + 1)
                 : string.Format("No signs of protection in the first {0} cylinders, the only ones with data in this dump.", last / step + 1);
+        }
+
+        /// <summary>
+        /// Where the tracks of an own format begin and end. A RAW dump is written from index to index, so only those that close there are copied whole.
+        /// </summary>
+        void AddSplices(int step, int last, bool[] sides)
+        {
+            const double AtIndex = 1.5; // ms
+            List<int> index = new List<int>(), away = new List<int>(), unknown = new List<int>();
+            List<string> places = new List<string>();
+            foreach (KeyValuePair<int, Track> t in tracks)
+            {
+                if (t.Key / 2 % step != 0 || t.Key / 2 > last || !sides[t.Key % 2] || t.Value.Unformatted || t.Value.A.Best().Count > 0) continue;
+                if (t.Value.Closes.Count != 1) { unknown.Add(t.Key); continue; }
+                double at = t.Value.Closes[0];
+                if (at < AtIndex || at > t.Value.Turn - AtIndex) { index.Add(t.Key); continue; }
+                away.Add(t.Key);
+                places.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}.{1} at {2:0.0}", t.Key / 2, t.Key % 2, at));
+            }
+            if (index.Count > 0) Lines.Add(TrackList(index) + ": the recording without known sectors closes at the index, as in the copies made from the RAW files");
+            if (away.Count > 0) Lines.Add(TrackList(away) + ": the recording without known sectors closes away from the index (ms after it: " + string.Join(", ", places.GetRange(0, Math.Min(6, places.Count)).ToArray())
+                + (places.Count > 6 ? "..." : "") + "). A copy made from the RAW files is cut at the index too, and may not work");
+            if (unknown.Count > 0) Lines.Add(TrackList(unknown) + ": the place where the recording without known sectors closes was not found");
         }
 
         const string Single = "single density (FM)";

@@ -72,6 +72,80 @@ namespace KryoFluxGui
             return true;
         }
 
+        /// <summary>
+        /// Where the recording of a track closes on itself, in ms after the index. The drive that wrote it stopped there at any moment, so the
+        /// pulses lose their step at the same place of every revolution. Empty when there is no such place, or when the track has no regular cells.
+        /// </summary>
+        public static List<double> Find(FluxStream s)
+        {
+            List<double> none = new List<double>();
+            int turns = Math.Min(5, s.IndexTime.Length - 1);
+            double cell = turns < 2 ? 0 : Cell(s.Flux);
+            if (cell == 0) return none;
+            List<double>[] jumps = new List<double>[turns];
+            for (int i = 0; i < turns; i++) jumps[i] = new List<double>();
+            double time = 0, local = cell;
+            int turn = -1;
+            foreach (int f in s.Flux)
+            {
+                time += f;
+                while (turn + 1 <= turns && time >= s.IndexTime[turn + 1]) turn++;
+                double n = Math.Round(f / local), off = n < 1 ? 1 : Math.Abs(f / local - n);
+                if (off < 0.25) { local += (f / n - local) * 0.02; local = Math.Max(cell * 0.92, Math.Min(cell * 1.08, local)); }
+                if (turn < 0 || turn >= turns) continue;
+                if (off > 0.3) jumps[turn].Add((time - s.IndexTime[turn]) / (s.IndexTime[turn + 1] - s.IndexTime[turn]));
+            }
+            // A part without regular cells is not a recording that closes.
+            foreach (List<double> j in jumps) if (j.Count > 200) return none;
+            const double Near = 0.0003; // of a revolution
+            List<double> places = new List<double>();
+            List<double> first = new List<double>(jumps[0]);
+            first.AddRange(jumps[1]); first.Sort();
+            foreach (double p in first)
+            {
+                int seen = 0;
+                foreach (List<double> j in jumps) if (j.Exists(delegate(double q) { double d = Math.Abs(p - q); return Math.Min(d, 1 - d) < Near; })) seen++;
+                // One revolution can read it well by chance. The pulses around the place can be wrong too.
+                if (seen >= (turns > 3 ? turns - 1 : turns) && (places.Count == 0 || p - places[places.Count - 1] > 0.005)) places.Add(p);
+            }
+            if (places.Count > 1 && places[0] + 1 - places[places.Count - 1] < 0.005) places.RemoveAt(places.Count - 1);
+            double ms = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
+            for (int i = 0; i < places.Count; i++) places[i] *= ms;
+            return places;
+        }
+
+        /// <summary>The time that nearly all the pulses are a multiple of, in ticks, 0 when there is none.</summary>
+        static double Cell(int[] flux)
+        {
+            int count = Math.Min(flux.Length, 20000);
+            for (double us = 4.3; count > 1000 && us > 0.85; us *= 0.995)
+            {
+                double cell = us * FluxStream.TicksPerUs, sum = 0;
+                int shorter = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    double v = flux[i] / cell, n = Math.Round(v);
+                    if (n < 1) shorter++;
+                    sum += Math.Abs(v - n);
+                }
+                // Without a step the mean is 0.25.
+                if (shorter * 100 < count && sum / count < 0.1) return Best(flux, count, cell);
+            }
+            return 0;
+        }
+
+        static double Best(int[] flux, int count, double from)
+        {
+            double best = from, least = double.MaxValue;
+            for (double cell = from; cell > from * 0.9; cell *= 0.998)
+            {
+                double sum = 0;
+                for (int i = 0; i < count; i++) { double v = flux[i] / cell; sum += Math.Abs(v - Math.Round(v)); }
+                if (sum < least) { least = sum; best = cell; }
+            }
+            return best;
+        }
+
         /// <summary>Track numbers as ranges, for each side.</summary>
         static string Names(ICollection<int> keys)
         {
