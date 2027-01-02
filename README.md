@@ -3,7 +3,7 @@
 A small Windows program that reads and writes floppy disks with a KryoFlux board. It drives the official
 `DTC.exe`, which is not included.
 
-Version 0.9. Website: https://saxabar.github.io/KryoGUI/
+Version 1.0. Website: https://saxabar.github.io/KryoGUI/
 
 ![KryoGUI with the track map and the disk map](docs/screenshot.png)
 
@@ -267,7 +267,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   The files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed.
   **The second side of a C64 disk** is used by turning the disk over by hand, but most drives for PCs refuse a turned disk, because they no longer see its index hole. Leave the disk as it is and
   read its side 1 instead (`0 + 1` reads both): the program turns the data, which are backwards, in the map, in the list of the files, in the protection report and in the images. The upper head of these drives is
-  8 cylinders nearer to the centre, so the tracks 1 to 4 of that side are out of its reach: the files that use them are marked as incomplete. When a dump has both sides, the files are those of side 0, and
+  8 cylinders nearer to the centre, so the tracks 1 to 4 of that side are out of its reach: the files that use them are marked `partial`. When a dump has both sides, the files are those of side 0, and
   the box of the sides chooses which one goes in the image.
   In the map the tracks go by two and begin from 0, as the drive counts them, while the sector list has the numbers of the Commodore, from 1 to 35.
   Of a GEOS file made of many parts only the list of the parts is extracted. 1581 disks are recognised, but their files cannot be listed.

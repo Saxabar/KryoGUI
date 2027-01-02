@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://saxabar.github.io/KryoGUI/screenshot.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KryoGUI","url":"https://saxabar.github.io/KryoGUI/","description":"Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 7 or later","softwareVersion":"0.9","downloadUrl":"https://github.com/Saxabar/KryoGUI/releases/latest","screenshot":"https://saxabar.github.io/KryoGUI/screenshot.png","license":"https://github.com/Saxabar/KryoGUI/blob/main/LICENSE","author":{"@type":"Person","name":"Giuseppe Papa"},"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KryoGUI","url":"https://saxabar.github.io/KryoGUI/","description":"Free Windows program to read, write, analyze and convert floppy disks with a KryoFlux board: PC, Amiga, Atari ST, Macintosh, C64, X68000, PC-98 and more.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 7 or later","softwareVersion":"1.0","downloadUrl":"https://github.com/Saxabar/KryoGUI/releases/latest","screenshot":"https://saxabar.github.io/KryoGUI/screenshot.png","license":"https://github.com/Saxabar/KryoGUI/blob/main/LICENSE","author":{"@type":"Person","name":"Giuseppe Papa"},"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
 </script>
 <style>
 :root{color-scheme:light;--sky:#8fbdea;--ink:#10243a;--red:#c22f2c;--green:#2f7d3e;--head:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif}
@@ -58,7 +58,7 @@ footer{font-size:15px;margin-top:40px}
 <h1>Read and write floppy disks with KryoFlux</h1>
 <p class="lead">KryoGUI is a free Windows program for the KryoFlux board. It recognises a disk, reads it, shows what is wrong with it, extracts its files and writes it back.</p>
 <div class="go"><a href="https://github.com/Saxabar/KryoGUI/releases/latest">Download for Windows</a><a href="https://github.com/Saxabar/KryoGUI">Source code</a></div>
-<p>Version 0.9, MIT license. Works through the official DTC program, which is not included.</p>
+<p>Version 1.0, MIT license. Works through the official DTC program, which is not included.</p>
 <p class="key"><span><i style="background:#3f9e50"></i>Good</span><span><i style="background:#ff9d1e"></i>Unstable</span><span><i style="background:#e0403c"></i>Errors</span><br>The picture is one side of a real 5.25&quot; PC disk from 1988, sector by sector.</p>
 </div>
 <figure><img src="disk.svg" width="1000" height="1000" alt="Map of a floppy disk: most sectors are good, some unstable or damaged"></figure>
@@ -99,6 +99,7 @@ footer{font-size:15px;margin-top:40px}
 <div><h3>Which Windows versions?</h3><p>Windows 7 and later, with .NET Framework 4. Windows 8 and later already include it.</p>
 <h3>Is the board always needed?</h3><p>Only to read and write real disks. Without it, and without DTC, you can open disk images and RAW dumps, get the files out or change them, convert images and look for protections.</p>
 <h3>I have a Greaseweazle, or only a Gotek</h3><p>KryoGUI does not drive other boards, but it opens the SCP and KryoFlux RAW files that the Greaseweazle software can save, and creates images that it can write. HFE images are for a Gotek or HxC.</p>
+<h3>Can it read both sides of a C64 disk?</h3><p>Yes, without turning the disk over and without changing the drive. Only the tracks 1 to 4 of the second side are out of reach of the head, and the files that use them are marked as partial.</p>
 <h3>Something does not work?</h3><p><a href="https://github.com/Saxabar/KryoGUI/issues">Open an issue on GitHub</a>, with the log of the disk if there is one.</p></div></div>
 <footer>Copyright © 2026 Giuseppe Papa. KryoFlux and DTC belong to their respective owners. KryoGUI is not affiliated with them.</footer>
 </section>
