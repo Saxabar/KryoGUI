@@ -208,7 +208,7 @@ namespace KryoFluxGui
         /// </summary>
         public static int MarkWeak(FluxStream s, TrackAnalysis a, byte[] cells)
         {
-            if (a.Fm || a.Amiga || a.Mac) return 0;
+            if (a.Fm || a.Own) return 0;
             Dictionary<int, bool> never = new Dictionary<int, bool>();
             foreach (Sector x in a.Best().Values) if (x.HeaderOk && !x.DataOk && x.Data != null) never[x.Key] = true;
             if (never.Count == 0) return 0;

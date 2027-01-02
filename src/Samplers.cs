@@ -66,7 +66,7 @@ namespace KryoFluxGui
         /// <summary>The same from track 0 of a disk.</summary>
         internal static int Blocks(TrackAnalysis a)
         {
-            if (a == null || a.Amiga || a.Mac || a.Fm) return 0;
+            if (a == null || a.Own || a.Fm) return 0;
             byte[] b = new byte[10 * BlockBytes];
             int found = 0, n = a.CellUs < 1.33 ? 1600 : 800;
             foreach (Sector s in a.Best().Values)
@@ -222,7 +222,7 @@ namespace KryoFluxGui
         /// <summary>The same from track 0 of a disk.</summary>
         internal static int Blocks(TrackAnalysis a)
         {
-            if (a == null || a.Amiga || a.Mac || a.Fm) return 0;
+            if (a == null || a.Own || a.Fm) return 0;
             byte[] b = new byte[20 * BlockBytes];
             int n = a.CellUs < 1.33 ? 3200 : 1600;
             foreach (Sector s in a.Best().Values)

@@ -345,6 +345,7 @@ namespace KryoFluxGui
                 TrackAnalysis a = Mfm.Analyse(s);
                 if (a.Amiga) throw new InvalidDataException("This is an Amiga disk: choose the ADF conversion.");
                 if (a.Mac) throw new InvalidDataException("This is a Macintosh disk: choose a Macintosh preset.");
+                if (a.C64) throw new InvalidDataException("This is a Commodore 64 disk: choose a Commodore 64 preset.");
                 an[f.Key] = a; fl[f.Key] = s;
                 if (a.GoodCount > 0) single += a.Fm ? 1 : -1;
                 if (a.GoodCount > 0) { maxTrack = Math.Max(maxTrack, f.Key / 2); if (f.Key % 2 == 1) heads = 2; }
@@ -525,6 +526,7 @@ namespace KryoFluxGui
                 {
                     if (t.Value.Amiga) throw new InvalidDataException("This is an Amiga disk: choose the ADF conversion.");
                     if (t.Value.Mac) throw new InvalidDataException("This is a Macintosh disk: choose a Macintosh preset.");
+                    if (t.Value.C64) throw new InvalidDataException("This is a Commodore 64 disk: choose a Commodore 64 preset.");
                     if (t.Key / 2 % step != 0) continue;
                     if (t.Value.Fm != fm) { if (t.Value.Fm && t.Value.GoodCount > 0) odd += t.Value.GoodCount; continue; }
                     foreach (Sector seen in t.Value.Best().Values)

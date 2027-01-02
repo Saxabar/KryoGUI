@@ -32,6 +32,7 @@ namespace KryoFluxGui
             public double Silence;      // ms without pulses between the sectors, in every revolution
             public int AcrossIndex = -1, HiddenAfter = -1; // number of a sector
             public int Hidden;          // bytes that are not those of a gap
+            public bool OnlySync;       // of a C64 disk
         }
 
         /// <summary>A row of the report.</summary>
@@ -102,6 +103,7 @@ namespace KryoFluxGui
                 {
                     t.Lock = Copylock.Find(s, out t.IndexInGap);
                     t.Closes = Splice.Find(s);
+                    t.OnlySync = C64.OnlySync(s);
                     t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
                 }
             }
@@ -109,7 +111,7 @@ namespace KryoFluxGui
             {
                 Measure(s, t); FindAtariLock(t);
                 t.Names = Credits.Find(t.A); t.DiscSys = Credits.IsDiscSys(t.A);
-                if (!t.A.Amiga && !t.A.Mac) Look(s, t);
+                if (!t.A.Own) Look(s, t);
             }
             return t;
         }
@@ -163,7 +165,7 @@ namespace KryoFluxGui
         static void FindHidden(FluxStream s, Track t, int turns)
         {
             const int Window = 32, Different = 12, Skip = 32;
-            TrackBytes first = TrackBytes.Read(s, t.A, 1, false), second = turns > 1 ? TrackBytes.Read(s, t.A, 2, false) : null;
+            TrackBytes first = TrackBytes.Read(s, t.A, 1, TrackBytes.Show.Plain), second = turns > 1 ? TrackBytes.Read(s, t.A, 2, TrackBytes.Show.Plain) : null;
             Dictionary<int, byte[]> gaps = GapsOf(first), others = second == null ? gaps : GapsOf(second);
             foreach (KeyValuePair<int, byte[]> g in gaps)
             {
@@ -286,7 +288,7 @@ namespace KryoFluxGui
                 bool any = false;
                 foreach (Track t in tracks.Values) any |= !t.Unformatted;
                 Headline = any ? "Nothing can be compared." : "The disk is unformatted or erased.";
-                Advice = any ? "No track has standard PC, Amiga or Macintosh sectors, and C64 disks are not analysed. Keep the RAW files." : "There is nothing to keep.";
+                Advice = any ? "No track has standard PC, Amiga, Macintosh or Commodore 64 sectors. Keep the RAW files." : "There is nothing to keep.";
                 foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.Lock != Copylock.State.None) Report(TrackList(new List<int>(new int[] { t.Key })), LockText(t.Value), true);
                 return;
             }
@@ -320,6 +322,10 @@ namespace KryoFluxGui
             foreach (TrackAnalysis a in good.Values) if (KindOf(a) == kind && Join(Numbers(a, size)) == set) { normal = Numbers(a, size); break; }
             lengths.Sort();
             int length = lengths.Count == 0 ? 0 : lengths[lengths.Count / 2];
+            bool c64 = kind == Commodore;
+            List<int> ids = new List<int>();
+            if (c64) foreach (TrackAnalysis a in good.Values) foreach (Sector s in a.Best().Values) ids.Add(s.Id);
+            int disk = Common(ids);
 
             foreach (KeyValuePair<int, Track> t in tracks)
             {
@@ -330,7 +336,8 @@ namespace KryoFluxGui
                 {
                     // Tracks after the end of the data and unused sides are often empty or hold remains of other disks.
                     if (c > last || !sides[t.Key % 2]) continue;
-                    if (t.Value.Unformatted) Add(t.Key, "unformatted track", false);
+                    if (c64 && t.Value.OnlySync) Add(t.Key, "only a sync mark, all around: it stops the drives that read it", false);
+                    else if (t.Value.Unformatted) Add(t.Key, "unformatted track", false);
                     else if (t.Value.Lock != Copylock.State.None) Add(t.Key, LockText(t.Value), false);
                     else Add(t.Key, "recorded, but without standard sectors: own format, or damaged", false);
                     continue;
@@ -340,9 +347,10 @@ namespace KryoFluxGui
                 bool repeated = c >= 80 && RepeatsBefore(t.Key); // drives that cannot go further read the last track again
                 if (repeated) continue;
                 bool ibm = kind == "PC" || kind == Single;
-                int end = ibm ? 82 : 80;
+                int end = ibm ? 82 : c64 ? C64.SideTracks : 80;
                 if (c / step >= end && a.GoodCount > 0) Add(t.Key, "track with data after the usual end of the disk", false);
                 if (ibm) Ibm(t.Key, a, normal, size, speed, heads[t.Key % 2], step);
+                else if (c64) Cbm(t.Key, t.Value, disk);
                 else if (a.MissingCount > 0) Add(t.Key, a.MissingCount + " sectors not found: own format, or damaged", a.GoodCount > 0);
                 if (t.Value.DiscSys) { signs.Add(t.Key); Report(TrackList(new List<int>(new int[] { t.Key })), "DiscSYS protection: known by its sixteen headers", true); }
                 if (ibm && t.Value.Silence >= 0.1) Add(t.Key, "a part without any signal", false);
@@ -351,7 +359,7 @@ namespace KryoFluxGui
                 if (ibm && a.CellUs == speed && length > 0 && t.Value.Cells > 0 && t.Value.Cells < length * 0.97) Add(t.Key, "short track: less data than the others", false);
                 if (t.Value.AtariLock >= 0) Add(t.Key, AtariLockText(t.Value), false);
                 Content(t.Key, a, t.Value.AtariLock);
-                if (kind != "Macintosh" && a.CellUs == speed && length > 0 && t.Value.Cells > length * 1.025)
+                if (kind != "Macintosh" && !c64 && a.CellUs == speed && length > 0 && t.Value.Cells > length * 1.025)
                     Add(t.Key, "long track: more data than a normal drive writes", false);
                 if (kind != "Macintosh" && t.Value.Speed != "" && !(t.Value.AtariLock >= 0 && t.Value.AtariSlower > SlowLock)) Add(t.Key, t.Value.Speed, false);
             }
@@ -361,9 +369,10 @@ namespace KryoFluxGui
             foreach (KeyValuePair<string, List<int>> f in found) if (IsName(f.Key)) Report(TrackList(f.Value), f.Key, true);
             List<string> names = new List<string>();
             foreach (Finding f in Findings) { string n = f.What.Substring(0, f.What.IndexOf(" protection", StringComparison.Ordinal)); if (!names.Contains(n)) names.Add(n); }
-            Report("Normal tracks", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, sectors {1} of {2} bytes, {3:0.00} us cells", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed), false);
+            Report("Normal tracks", c64 ? "Commodore 64, from 21 to 17 sectors of 256 bytes" : string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, sectors {1} of {2} bytes, {3:0.00} us cells", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed), false);
             foreach (KeyValuePair<string, List<int>> f in found) if (!IsName(f.Key)) Report(TrackList(f.Value), f.Key, false);
-            AddSplices(step, last, sides);
+            if (!c64) AddSplices(step, last, sides);
+            if (c64) Report("Note", "the tracks are those of the map: 0 is the track 1 of the Commodore, " + step + " is the track 2, and so on", false);
             if (image) Report("Note", "in an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum", false);
             string name = names.Count == 0 ? "" : ": " + string.Join(", ", names.ToArray());
             foreach (int k in signs) last = Math.Max(last, k / 2);
@@ -449,8 +458,9 @@ namespace KryoFluxGui
                 : "but at the same speed as the others: probably a copy, which may not work");
         }
 
+        const string Commodore = "Commodore 64";
         const string Single = "single density (FM)";
-        static string KindOf(TrackAnalysis a) { return a.Amiga ? "Amiga" : a.Mac ? "Macintosh" : a.Fm ? Single : "PC"; }
+        static string KindOf(TrackAnalysis a) { return a.Amiga ? "Amiga" : a.Mac ? "Macintosh" : a.C64 ? Commodore : a.Fm ? Single : "PC"; }
 
         bool RepeatsBefore(int key)
         {
@@ -492,6 +502,36 @@ namespace KryoFluxGui
             if (cylinders.Count > 0) { cylinders.Sort(); Add(key, "headers of another cylinder: " + Join(cylinders), false); }
             if (head) Add(key, "headers with a wrong side number", false);
             if (deleted.Count > 0) { deleted.Sort(); Add(key, Sectors(deleted) + " marked as deleted", false); }
+        }
+
+        /// <summary>What the DOS of a Commodore drive does not write.</summary>
+        void Cbm(int key, Track t, int disk)
+        {
+            TrackAnalysis a = t.A;
+            Dictionary<int, Sector> best = a.Best();
+            List<int> extra = new List<int>(), other = new List<int>(), broken = new List<int>(), here = new List<int>();
+            HashSet<int> tracksSeen = new HashSet<int>();
+            int cylinder = 0;
+            foreach (Sector s in best.Values) { cylinder = s.C; tracksSeen.Add(s.C); here.Add(s.R); }
+            bool second = key % 2 == 1 && cylinder >= C64.SideTracks;
+            int normal = C64.SectorsOf(cylinder, second);
+            foreach (Sector s in best.Values) { if (s.R >= normal && !extra.Contains(s.R)) extra.Add(s.R); if (s.Id != disk && !other.Contains(s.R)) other.Add(s.R); }
+            // The same wrong header at every revolution, not one read badly.
+            Dictionary<int, int> wrong = new Dictionary<int, int>();
+            foreach (Sector s in a.Sectors) if (!s.HeaderOk && !here.Contains(s.R)) { int n; wrong.TryGetValue(s.R, out n); wrong[s.R] = n + 1; }
+            int turns = a.IndexTime.Length - 1;
+            foreach (KeyValuePair<int, int> w in wrong) if (w.Value >= Math.Max(2, turns)) broken.Add(w.Key);
+            extra.Sort(); other.Sort(); broken.Sort();
+            if (tracksSeen.Count > 1) Add(key, "headers of more than one track", false);
+            if (extra.Count > 0) Add(key, "more sectors than usual: " + Join(extra), false);
+            if (other.Count > 0) Add(key, Sectors(other) + " with another disk identifier", false);
+            if (broken.Count > 0) Add(key, Sectors(broken) + " with a wrong checksum in the header, always the same: made on purpose, or badly written", false);
+            List<int> missing = new List<int>();
+            for (int i = 0; i < normal; i++) if (!here.Contains(i) && !broken.Contains(i)) missing.Add(i);
+            if (missing.Count > 0) Add(key, Sectors(missing) + " not found: own format, or damaged", a.GoodCount > 0);
+            // The speeds of the four zones are about 7% from each other.
+            double turn = 200000;
+            if (t.Cells > 0 && Math.Abs(turn / t.Cells / C64.CellOf(cylinder, second) - 1) > 0.045) Add(key, "written with the density of other tracks", false);
         }
 
         /// <summary>Sectors that never have a good checksum, and those with a double.</summary>

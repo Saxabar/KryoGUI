@@ -215,7 +215,7 @@ namespace KryoFluxGui
                 {
                     FluxStream s = FluxStream.Load(file);
                     TrackAnalysis a = Mfm.Analyse(s);
-                    if (a.Amiga || a.Mac || a.Fm && a.GoodCount > 0) throw new InvalidDataException("STX images are only for Atari ST disks.");
+                    if (a.Own || a.Fm && a.GoodCount > 0) throw new InvalidDataException("STX images are only for Atari ST disks.");
                     if (a.GoodCount > 0 && a.CellUs < 1.33) throw new InvalidDataException("STX images cannot hold high density disks.");
                     if (!analyses.ContainsKey(f.Key) || a.GoodCount > analyses[f.Key].GoodCount) analyses[f.Key] = a;
                     // A revolution from index to index is needed.

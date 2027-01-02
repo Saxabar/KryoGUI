@@ -19,7 +19,7 @@ namespace KryoFluxGui
         {
             get
             {
-                foreach (string p in new string[] { "PC", "MSX", "Atari", "Sharp", "Acorn", "Amiga", "Macintosh", "Apple II 3.5", "BBC", "SAM", "Akai", "Ensoniq" }) if (Preset.StartsWith(p)) return true;
+                foreach (string p in new string[] { "PC", "MSX", "Atari", "Sharp", "Acorn", "Amiga", "Macintosh", "Apple II 3.5", "BBC", "SAM", "Akai", "Ensoniq", "Commodore 64" }) if (Preset.StartsWith(p)) return true;
                 return listed;
             }
         }
@@ -69,9 +69,9 @@ namespace KryoFluxGui
                     if (f.Key == 0) foreach (Sector b in a.Best().Values) prodos |= b.R == 2 && b.DataOk && AppleII.IsProDos(b.Data, 0);
                 }
                 else if (a.Fm && a.GoodCount > 0) fm[f.Key] = a;
-                else if (!a.Amiga && !a.Mac && !a.Fm && a.GoodCount > 0) ibm[f.Key] = a;
+                else if (!a.Own && !a.Fm && a.GoodCount > 0) ibm[f.Key] = a;
                 else if (n >= 6) { amiga++; if (n > 11) amigaHd++; }
-                else if (CountC64(s) >= 10) c64++;
+                else if (a.C64 && a.Best().Count >= 10) c64++;
                 else if (s.Flux.Length > 1000 && IsUnformatted(s)) empty++;
             }
             if (fm.Count > ibm.Count && fm.Count >= amiga && fm.Count >= c64 && fm.Count >= mac) return DetectFm(fm);
@@ -91,7 +91,7 @@ namespace KryoFluxGui
             else if (c64 > 0)
             {
                 r.Text = "Commodore 64 / 1541";
-                r.Preset = "Commodore 64 D64";
+                r.Preset = "Commodore 64 D64"; r.Step = 2; // its drives have 35 tracks where the others have 80
                 r.Note = "For a protected disk use the G64 preset.";
             }
             else if (flux > 0 && empty == flux)
@@ -398,7 +398,7 @@ namespace KryoFluxGui
         /// <summary>The ninth sector of a TR-DOS disk describes it.</summary>
         internal static bool IsTrDos(TrackAnalysis first)
         {
-            if (first == null || first.Amiga || first.Mac || first.Fm) return false;
+            if (first == null || first.Own || first.Fm) return false;
             foreach (Sector s in first.Best().Values) if (s.N == 1 && s.R == 9 && s.DataOk && TrDosVolume.IsInfo(s.Data, 0)) return true;
             return false;
         }
@@ -508,39 +508,6 @@ namespace KryoFluxGui
         {
             int i = sorted.BinarySearch(value);
             return i < 0 ? ~i : i;
-        }
-
-        static readonly int[] Gcr = { 0x0A, 0x0B, 0x12, 0x13, 0x0E, 0x0F, 0x16, 0x17, 0x09, 0x19, 0x1A, 0x1B, 0x0D, 0x1D, 0x1E, 0x15 };
-
-        /// <summary>Different 1541 sector headers with a valid checksum, on the outer tracks (3.25 us at 300 rpm).</summary>
-        static int CountC64(FluxStream s)
-        {
-            int best = 0;
-            foreach (double cell in new double[] { 3.25, 3.25 * 300 / 360 })
-            {
-                List<byte> cells = new List<byte>(); List<double> time = new List<double>();
-                Mfm.ToCells(s, cell, cells, time);
-                HashSet<int> found = new HashSet<int>();
-                int ones = 0;
-                for (int i = 0; i + 60 < cells.Count; i++)
-                {
-                    if (cells[i] != 0) { ones++; continue; }
-                    if (ones >= 10)
-                    {
-                        int[] b = new int[6]; bool ok = true;
-                        for (int k = 0; k < 12 && ok; k++)
-                        {
-                            int v = Array.IndexOf(Gcr, (int)Mfm.Bits(cells, i + k * 5, 5));
-                            ok = v >= 0;
-                            b[k / 2] = b[k / 2] << 4 | v;
-                        }
-                        if (ok && b[0] == 8 && b[1] == (b[2] ^ b[3] ^ b[4] ^ b[5]) && b[2] < 21) found.Add(b[3] << 8 | b[2]);
-                    }
-                    ones = 0;
-                }
-                best = Math.Max(best, found.Count);
-            }
-            return best;
         }
     }
 }

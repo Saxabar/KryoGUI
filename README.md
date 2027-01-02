@@ -73,7 +73,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   SAM Coupe originals with a custom format are recognised by their directory, and the preset is not changed.
   X68000, PC-98 and FM Towns 1.2M disks have the same structure: only the boot sector tells them apart.
 - **Track map**: good, unstable and bad tracks, with the state of every sector of PC-type, AmigaDOS and Macintosh 400K/800K disks.
-  Images that describe the tracks (HFE, UDI, STX, APD, DSK of Amstrad and Spectrum +3, D88, IMD and TD0) fill it too, with the sector list, the disk map
+  Images that describe the tracks (HFE, G64, UDI, STX, APD, DSK of Amstrad and Spectrum +3, D88, IMD and TD0) fill it too, with the sector list, the disk map
   and the flux graph. There the colours tell what the image holds, not how well a disk was read, and the flux is rebuilt from the image.
   Images with only the data of the sectors, such as IMG and ADF, leave it empty.
 - **Sector content**: double-click a sector in the list, or right-click it, to see its bytes in hexadecimal. Every reading can be
@@ -85,12 +85,13 @@ The code is limited to C# 5, the newest version that compiler supports.
   (`!` bad, `?` good only in some revolutions, on several rows when one begins inside another). A good track has thin
   separate bands, a weak or damaged area scatters between them, an unformatted track is only noise. "Unclear intervals" is
   the share of times far from any whole number of cells. One revolution or all of them, wheel to zoom, drag to move, double
-  click for the whole revolution, Enlarge for a larger window. Nothing is drawn below for C64 disks, whose sectors are not decoded.
+  click for the whole revolution, Enlarge for a larger window.
 - **Track bytes** (button over the flux graph, or right button on a track of the map): all the bytes of a revolution from index to index, as on the
   disk, with sync marks, headers, data, checksums and the gaps between the sectors in different colours. The list on the left tells where each part begins and whether its
   checksum is right; choosing one goes to its bytes. In orange the bytes of the sectors that other revolutions read in another way: damage, or weak bits. It can also show
   the clock bits, and save the bytes to a file. It works with RAW dumps and with the images that describe the tracks, and helps with protections, unknown formats
-  and damaged disks. The text of Amiga and Macintosh sectors cannot be read there, because those disks store it encoded.
+  and damaged disks. Amiga, Macintosh and C64 disks encode their sectors once more: there they are shown decoded, so
+  their text can be read, and a list over the bytes chooses to see them as they are on the disk.
 - **Disk map** (tab next to the flux graph): the two sides of the disk as circles, with the first track outside and the index at the
   top. Every sector is where it is on the disk, with the colours of the track map; the gaps of a track with errors are red, those of
   an unstable one are orange. The mouse tells track and sector, a click selects the track. `Enlarge` opens it in a larger window, `Save PNG`
@@ -235,8 +236,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   a sector begins with the name of its author. It also tells whether the parts of different speed are still there. Other versions are not recognised.
   On PC-type disks it names DiscSYS by its sixteen headers, and the protections that write their name in a sector: Speedlock, Alkatraz, Paul Owens, Three Inch Loader, Hexagon and New Frontier
   of the Spectrum +3, KBI, and others of the Amstrad CPC (ERE, Laser Load, P.M.S., W.R.M, Studio B, Mean, CAAV, Amsoft). Versions without the name are not recognised.
-  Headers in a row without data, as on the disks of *Lemmings*, are not counted as errors. Damaged sectors can look like weak bits. C64 disks are
-  not analysed. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
+  Headers in a row without data, as on the disks of *Lemmings*, are not counted as errors. Damaged sectors can look like weak bits. On C64 disks it looks for what the DOS
+  of the 1541 does not write: wrong checksums in the data and in the headers, headers without data, other disk identifiers, more sectors, tracks after the 35th, with the density of other
+  tracks, with their own format, or with only a sync mark. It does not name their protections, and does not look at the half tracks. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
   made from the RAW files is cut in another place and may not work.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M
   drive or in a 3.5" 300 rpm drive, where the data is slowed down to keep its place on the disk.
@@ -258,7 +260,10 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 - Sector analysis handles IBM MFM and FM, AmigaDOS and Macintosh or Apple II 3.5" GCR only. IMG files use 512-byte sectors, 1024-byte
   sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
-- Files cannot be listed on C64 disks and on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of the computers listed above are known: every computer had its own layout.
+- **C64 disks**: the files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed. The second side of a disk that was turned over in the drive is not decoded.
+  In the map the tracks go by two and begin from 0, as the drive counts them, while the sector list has the numbers of the Commodore, from 1 to 35.
+  Of a GEOS file made of many parts only the list of the parts is extracted. 1581 disks are recognised, but their files cannot be listed.
+- Files cannot be listed on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of the computers listed above are known: every computer had its own layout.
 - Single density (FM) sectors are decoded on every disk, but only BBC DFS, Osborne 1 and standard 8" CP/M disks are recognised and listed. The others
   can be written from D88, FDD, IMD and TD0 images.
 - A BBC ADFS image that holds less than its disk (one side of a 640K disk, or the first 40 tracks) is written as it is: the

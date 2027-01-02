@@ -2246,7 +2246,7 @@ namespace KryoFluxGui
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.img;*.ima;*.st;*.msa;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin;*.scp|*.*|*.*";
+                d.Filter = "RAW dumps, disk images and archives|*.raw;*.ipf;*.adf;*.g64;*.d64;*.d71;*.img;*.ima;*.st;*.msa;*.mgt;*.sad;*.ssd;*.dsd;*.adl;*.adm;*.ads;*.hdm;*.xdf;*.dim;*.dsk;*.hfe;*.apd;*.akai;*.dc42;*.image;*.2hd;*.d88;*.d77;*.d68;*.88d;*.fdd;*.fdi;*.trd;*.scl;*.udi;*.imd;*.td0;*.stx;*.2mg;*.2img;*.po;*.zip;*.7z;*.rar;*.sit;*.hqx;*.bin;*.scp|*.*|*.*";
                 // Often the disk just read is the one to open.
                 string near = dumpFolder != "" && !IsTemporary(dumpFolder) ? dumpFolder : sourceFile == "" ? readFolder.Text : FromArchive(sourceFile) || sourceFile == workFile ? OutputFolder(sourceFile) : sourceIsDump ? sourceFile : Path.GetDirectoryName(sourceFile);
                 if (Directory.Exists(near)) d.InitialDirectory = near;
@@ -2647,7 +2647,7 @@ namespace KryoFluxGui
             ShowFlux(key); ShowBytes(key);
             ListSectors(key);
             TrackAnalysis a = map.AnalysisOf(key);
-            if (a != null && !busy) SetStatus(string.Format("Track {0:00}.{1}: {2}, " + (a.Amiga ? "AmigaDOS, " : a.Mac ? "Macintosh, " : a.Fm ? "single density, " : "") + "cell {3:0.00} us, revolution {4:0.0} ms", key / 2, key % 2, TrackMap.NameOf(map.Get(key)), a.CellUs, a.RevolutionMs));
+            if (a != null && !busy) SetStatus(string.Format("Track {0:00}.{1}: {2}, " + (a.Amiga ? "AmigaDOS, " : a.Mac ? "Macintosh, " : a.C64 ? "Commodore 64, " : a.Fm ? "single density, " : "") + "cell {3:0.00} us, revolution {4:0.0} ms", key / 2, key % 2, TrackMap.NameOf(map.Get(key)), a.CellUs, a.RevolutionMs));
         }
 
         /// <summary>Whether the chosen sector has something to show.</summary>
@@ -2692,7 +2692,7 @@ namespace KryoFluxGui
                     int ok = 0, all = 0;
                     List<Sector> readings = new List<Sector>();
                     foreach (Sector x in a.Sectors) if (x.HeaderOk && x.Key == s.Key) { all++; if (x.DataOk) ok++; readings.Add(x); }
-                    ListViewItem i = new ListViewItem(new string[] { s.C.ToString(), s.H.ToString(), s.R.ToString(), (128 << (s.N & 7)).ToString(),
+                    ListViewItem i = new ListViewItem(new string[] { (a.C64 ? s.C + 1 : s.C).ToString(), s.H.ToString(), s.R.ToString(), (128 << (s.N & 7)).ToString(),
                         s.DataOk ? s.Restored ? "OK, lost pulses restored" : "OK" : s.HeaderOnly ? "header only" : s.Data == null ? "no data" : "bad CRC", ShowsImage ? "" : ok + " / " + all });
                     if (!s.DataOk && !s.HeaderOnly) i.ForeColor = Color.Firebrick;
                     i.Tag = readings;
@@ -2702,7 +2702,7 @@ namespace KryoFluxGui
                     for (int r = 0; r < l.Count + a.MissingCount; r++)
                     {
                         if (l.Exists(delegate(Sector x) { return x.R == r; })) continue;
-                        ListViewItem i = new ListViewItem(new string[] { (key / 2).ToString(), (key % 2).ToString(), r.ToString(), "512", "missing", "0" });
+                        ListViewItem i = new ListViewItem(new string[] { (a.C64 ? l[0].C + 1 : key / 2).ToString(), (key % 2).ToString(), r.ToString(), a.C64 ? "256" : "512", "missing", "0" });
                         i.ForeColor = Color.Firebrick;
                         sectors.Items.Insert(Math.Min(r, sectors.Items.Count), i);
                     }
@@ -2864,6 +2864,7 @@ namespace KryoFluxGui
                 case ".adf": type = source != null && (Geometry.Archimedes(source, new FileInfo(source).Length) != null || ImageConvert.IsBbcAdfs(source)) ? 4 : 2; break;
                 case ".g64": type = 3; break;
                 case ".raw": case ".img": case ".ima": case ".st": case ".msa": case ".mgt": case ".sad": case ".ads": case ".adm": case ".adl": case ".ssd": case ".dsd": case ".hdm": case ".xdf": case ".dim": case ".dsk": case ".hfe": case ".apd": case ".akai": case ".dc42": case ".image": case ".2hd": case ".d88": case ".d77": case ".d68": case ".88d": case ".fdd": case ".fdi": case ".trd": case ".scl": case ".udi": case ".stx": case ".imd": case ".td0": case ".2mg": case ".2img": case ".po": type = 4; break;
+                case ".d64": case ".d71": throw new NotSupportedException("D64 and D71 images cannot be written: use a G64 image or a RAW dump.");
                 default: throw new NotSupportedException("Unsupported source: " + ext);
             }
             int drive = writeDrive.SelectedIndex;

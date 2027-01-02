@@ -327,7 +327,7 @@ namespace KryoFluxGui
                 foreach (KeyValuePair<int, TrackAnalysis> t in an)
                 {
                     TrackAnalysis a = t.Value;
-                    if (a.Amiga || a.Mac) throw new InvalidDataException("Amiga and Macintosh disks cannot be stored in a D88 image.");
+                    if (a.Own) throw new InvalidDataException("Amiga, Macintosh and Commodore 64 disks cannot be stored in a D88 image.");
                     Dictionary<int, Sector> best = a.Best();
                     int c = t.Key / 2 / step, key = c * 2 + t.Key % 2;
                     if (t.Key / 2 % step != 0 || best.Count == 0) continue;

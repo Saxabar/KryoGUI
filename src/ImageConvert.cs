@@ -119,7 +119,7 @@ namespace KryoFluxGui
             return last;
         }
 
-        static bool HasCells(string path) { return Ext(path) == ".hfe" || Ext(path) == ".apd" || D88.Is(path) || Stx.Is(path) || Udi.Is(path); }
+        static bool HasCells(string path) { return Ext(path) == ".hfe" || Ext(path) == ".apd" || D88.Is(path) || Stx.Is(path) || Udi.Is(path) || C64.IsG64(path); }
 
         /// <summary>Any image as the cells of its tracks, ready to be written or saved in another format.</summary>
         public static CellDisk Load(string path) { return Load(path, false); }
@@ -132,6 +132,7 @@ namespace KryoFluxGui
             if (D88.Is(path)) return D88.LoadCells(path);
             if (Stx.Is(path)) return Stx.Load(path).ToCells();
             if (Udi.Is(path)) return Udi.Load(path);
+            if (C64.IsG64(path)) return C64.LoadG64(File.ReadAllBytes(path));
             return Ext(path) == ".apd" ? Apd.Load(path) : Ext(path) == ".hfe" ? DiskConvert.LoadHfe(path) : DiskConvert.LoadImg(path);
         }
 
@@ -210,7 +211,7 @@ namespace KryoFluxGui
             {
                 case ".ipf": preset = "Amiga ADF"; return "IPF image: it can be written to a disk, but not converted.";
                 case ".g64": preset = "Commodore 64 G64 (mastering)"; return "Commodore 64 G64 image: it can be written to a disk, but not converted.";
-                case ".d64": return "Commodore 64 D64 image: it can be neither written nor converted.";
+                case ".d64": case ".d71": return "Commodore 64 " + ext.Substring(1).ToUpperInvariant() + " image: its files can be extracted, but it can be neither written nor converted.";
                 case ".duf": return "X68000 DUF image: it can be neither written nor converted.";
             }
             long size = new FileInfo(path).Length;

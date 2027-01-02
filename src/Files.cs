@@ -52,6 +52,7 @@ namespace KryoFluxGui
             else if (ext == ".hfe") s.cells = DiskConvert.LoadHfe(path);
             else if (ext == ".apd") s.cells = Apd.Load(path);
             else if (Udi.Is(path)) s.cells = Udi.Load(path);
+            else if (C64.IsG64(path)) s.cells = C64.LoadG64(File.ReadAllBytes(path));
             else if (D88.Is(path))
             {
                 foreach (KeyValuePair<int, TrackAnalysis> t in D88.Load(path).Analyses()) s.cache[t.Key] = t.Value;
@@ -195,7 +196,7 @@ namespace KryoFluxGui
                 if (image != null) return IsBbcAdfsImage(image);
                 if (Live && !done.Contains(0)) return false;
                 TrackAnalysis a = Track(0);
-                if (a == null || a.Amiga || a.Mac || a.Fm) return false;
+                if (a == null || a.Own || a.Fm) return false;
                 int n = 0;
                 foreach (Sector s in a.Best().Values)
                 {
@@ -219,6 +220,30 @@ namespace KryoFluxGui
             {
                 if (image != null) return DfsVolume.Sides(image, Name);
                 return Live && !done.Contains(0) ? 0 : DfsVolume.Sides(Track(0), Track(1));
+            }
+        }
+
+        /// <summary>Tells a disk of the Commodore 1541 or 1571. Protected originals can have other sectors on the first track.</summary>
+        public bool IsC64
+        {
+            get
+            {
+                if (image != null) return C64.ImageTracks(image.Length) > 0;
+                if (Live && !done.Contains(0)) return false;
+                TrackAnalysis a = Track(0);
+                if ((a == null || !a.C64) && !Live && (a == null || a.Best().Count == 0)) a = Track(4);
+                return a != null && a.C64;
+            }
+        }
+
+        /// <summary>The second side goes on with the tracks of the first one, as in the 1571.</summary>
+        internal bool HasC64Side
+        {
+            get
+            {
+                TrackAnalysis a = Live && !done.Contains(0) ? null : Track(1);
+                if (a != null && a.C64) foreach (Sector s in a.Best().Values) if (s.C == C64.SideTracks) return true;
+                return false;
             }
         }
 
@@ -260,7 +285,7 @@ namespace KryoFluxGui
                 }
                 if (Live && !done.Contains(0)) return false;
                 TrackAnalysis a = Track(0);
-                if (a == null || a.Amiga || a.Mac || a.Best().Count != 10) return false;
+                if (a == null || a.Own || a.Best().Count != 10) return false;
                 foreach (Sector s in a.Best().Values)
                 {
                     if (s.N != 2) return false;
@@ -295,7 +320,7 @@ namespace KryoFluxGui
             if (image != null) return AppleII.IsProDos(image, 1024);
             if (Live && !done.Contains(0)) return false;
             TrackAnalysis a = Track(0);
-            if (a == null || !a.Mac && (a.Amiga || a.Best().Count != 18)) return false;
+            if (a == null || !a.Mac && (a.Own || a.Best().Count != 18)) return false;
             pc = !a.Mac;
             foreach (Sector s in a.Best().Values) if (s.R == (pc ? 3 : 2) && s.N == 2 && s.DataOk) return AppleII.IsProDos(s.Data, 0);
             return false;
@@ -313,7 +338,7 @@ namespace KryoFluxGui
             if (Live && !done.Contains(0)) return false;
             TrackAnalysis a = Track(0);
             if (a == null || a.Mac) return a != null;
-            if (a.Amiga || a.Best().Count != 18) return false;
+            if (a.Own || a.Best().Count != 18) return false;
             foreach (Sector s in a.Best().Values) if (s.R == 3 && s.N == 2 && s.DataOk) pc = MacVolume.IsVolume(s.Data, 0);
             return pc;
         }
@@ -383,7 +408,7 @@ namespace KryoFluxGui
                 bool from10 = false;
                 if (size == 1024) foreach (Sector s in a.Best().Values) from10 |= s.C == cylinder && s.R > 10 && s.N == 3;
                 foreach (Sector s in a.Best().Values)
-                    if (s.C == cylinder && (s.R == record || from10 && s.R == record + 9) && 128 << (s.N & 7) == size &&
+                    if ((s.C == cylinder || a.C64 && head == 1 && s.C == cylinder + C64.SideTracks) && (s.R == record || from10 && s.R == record + 9) && 128 << (s.N & 7) == size &&
                          (best == null || !best.DataOk && s.DataOk)) best = s;
             }
             if (best != null && best.DataOk) { ok = true; return best.Data; }
@@ -465,7 +490,8 @@ namespace KryoFluxGui
         public static Volume Open(DiskSource d)
         {
             // Their images have the same size as those of other computers.
-            Volume sampler = d.OpenSampler();
+            bool c64 = d.IsC64;
+            Volume sampler = c64 ? new CbmVolume(d) : d.OpenSampler();
             int acorn = sampler != null ? 0 : d.ArchimedesSectors, amiga = d.AmigaSectors; bool pc;
             Volume v = sampler ?? (acorn > 0 ? AdfsVolume.Open(d, acorn) : amiga > 0 ? new AmigaVolume(d, amiga) : d.IsProDos(out pc) ? new ProDosVolume(d, pc) : d.IsMac(out pc) ? new MacVolume(d, pc)
                 : d.IsBbcAdfs ? AdfsVolume.OpenBbc(d) : d.IsSam ? new SamVolume(d) : d.IsTrDos ? new TrDosVolume(d) : d.DfsSides > 0 ? new DfsVolume(d, d.DfsSides) : d.OpenCpm() ?? OpenFat(d));

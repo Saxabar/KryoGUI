@@ -327,7 +327,7 @@ namespace KryoFluxGui
         /// The cell length from the shortest frequent interval, 0 when it cannot be a Mac track. At 300 rpm the cells go
         /// from 2.7 to 4 us, at 360 rpm from 2.2.
         /// </summary>
-        static double FindCell(FluxStream s)
+        internal static double FindCell(FluxStream s)
         {
             int[] h = new int[60];
             int total = 0;
@@ -346,6 +346,9 @@ namespace KryoFluxGui
             }
             return 0;
         }
+
+        /// <summary>The 6 bits of a byte of the track, -1 when it is not valid.</summary>
+        internal static int Value(byte b) { return Values[b]; }
 
         /// <summary>The next values of 6 bits, null when one of the bytes is not valid.</summary>
         static int[] Read(List<byte> cells, ref int p, int count)

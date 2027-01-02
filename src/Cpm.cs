@@ -80,7 +80,7 @@ namespace KryoFluxGui
         static List<Layout> Suitable(TrackAnalysis a)
         {
             List<Layout> r = new List<Layout>();
-            if (a == null || a.Amiga || a.Mac) return r;
+            if (a == null || a.Own) return r;
             foreach (Layout l in Layouts)
             {
                 if (l.Fm != a.Fm) continue;

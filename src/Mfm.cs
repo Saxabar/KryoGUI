@@ -13,6 +13,7 @@ namespace KryoFluxGui
         public byte[] Data;
         public int OnTrack;            // bytes of Data that are really on the track, 0 when all: a sector can be larger than its place
         public bool Undecoded;          // Data is only zeros, because the bytes on the disk have no meaning
+        public int Id;                  // of the disk, in the headers of the Commodore 64
         public byte[] Tag;              // 12 more bytes of the Mac sectors
         public bool Restored;           // good only with the pulses that the drive has lost put back
         public bool HeaderOnly;         // made without data on purpose: the next header comes before there is room for it
@@ -22,22 +23,25 @@ namespace KryoFluxGui
         public int Key { get { return C << 24 | H << 16 | R << 8 | N; } }
     }
 
-    /// <summary>Result of decoding one stream file as IBM MFM or, when it has no such sectors, as AmigaDOS, Macintosh or IBM FM.</summary>
+    /// <summary>Result of decoding one stream file as IBM MFM or, when it has no such sectors, as AmigaDOS, Macintosh, IBM FM or Commodore 64.</summary>
     public sealed class TrackAnalysis
     {
         public double CellUs;
         public double RevolutionMs;
         public double[] IndexTime;      // the index pulses, in ticks from the start of the capture
         public List<Sector> Sectors = new List<Sector>();
-        public bool Amiga, Mac;
+        public bool Amiga, Mac, C64;
         public bool Fm;                 // single density: CellUs is twice that of the same disk in MFM
+
+        /// <summary>The sectors are not those of a PC controller.</summary>
+        public bool Own { get { return Amiga || Mac || C64; } }
 
         /// <summary>Cells short enough for the flux of any density at this data rate.</summary>
         public double MfmCellUs { get { return Fm ? CellUs / 2 : CellUs; } }
 
         /// <summary>
-        /// AmigaDOS or Mac sectors of which not even the header was found: an Amiga track always holds 11 of them, or 22
-        /// in high density, and a Mac track from 12 to 8. The number of sectors of an IBM track is not known, so it is always 0 there.
+        /// AmigaDOS, Mac or C64 sectors of which not even the header was found: an Amiga track always holds 11 of them, or 22
+        /// in high density, a Mac track from 12 to 8 and a C64 track from 21 to 17. The number of sectors of an IBM track is not known, so it is always 0 there.
         /// </summary>
         public int MissingCount
         {
@@ -45,6 +49,7 @@ namespace KryoFluxGui
             {
                 int n = Best().Count;
                 if (Mac && n > 0) return Math.Max(0, KryoFluxGui.Mac.SectorsOf(Sectors[0].C) - n);
+                if (C64 && n > 0) return KryoFluxGui.C64.Missing(Best());
                 return !Amiga || n == 0 ? 0 : Math.Max(0, (n > 11 ? 22 : 11) - n);
             }
         }
@@ -192,7 +197,9 @@ namespace KryoFluxGui
             TrackAnalysis m = Mac.Analyse(s);
             if (m.Mac) return m;
             TrackAnalysis f = AnalyseFm(s);
-            return f.Fm ? f : a;
+            if (f.Fm) return f;
+            TrackAnalysis c = C64.Analyse(s);
+            return c.C64 ? c : a;
         }
 
         static bool HasHeader(TrackAnalysis a)
@@ -276,7 +283,7 @@ namespace KryoFluxGui
             return v;
         }
 
-        static uint AmigaLong(uint odd, uint even) { return (odd & 0x55555555) << 1 | even & 0x55555555; }
+        internal static uint AmigaLong(uint odd, uint even) { return (odd & 0x55555555) << 1 | even & 0x55555555; }
 
         /// <summary>
         /// AmigaDOS sectors: after the sync, info (1 long), label (4), header checksum (1), data checksum (1) and data
