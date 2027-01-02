@@ -1946,14 +1946,21 @@ namespace KryoFluxGui
                     foreach (string f in new string[] { image, output + "_s0" + p.Extension, output + "_s1" + p.Extension })
                         if (File.Exists(f)) throw new IOException("The image already exists: " + f);
                 if (converted != null && File.Exists(converted)) throw new IOException("The image already exists: " + converted);
-                string args = Dtc.ReadCommand(p, Path.Combine(folder, "track"), image, DriveIndex, p.Side == "0" ? 0 : p.Side == "1" ? 1 : 2);
+                // The image of a C64 disk is made after the reading, from a dump without the false pulses.
+                bool later = image != null && IsCommodore(p);
+                string args = Dtc.ReadCommand(p, Path.Combine(folder, "track"), later ? null : image, DriveIndex, p.Side == "0" ? 0 : p.Side == "1" ? 1 : 2);
                 if (!File.Exists(dtcPath.Text)) throw new FileNotFoundException("Choose DTC.exe in the Settings page first.");
                 Directory.CreateDirectory(folder);
                 if (stage != null) Directory.CreateDirectory(stage);
                 StoreSettings();
                 map.Clear(); sectors.Items.Clear(); log.Length = 0; logBox.Clear();
                 dumpFolder = folder; logPath = logFile;
-                RunDtc(args, folder, delegate { SaveLog(); FinishRead(folder, target, converted, archive, stage, p); });
+                RunDtc(args, folder, delegate
+                {
+                    SaveLog();
+                    if (!later || stopping || DiskConvert.FindTracks(folder).Count == 0) { FinishRead(folder, target, converted, archive, stage, p); return; }
+                    CreateImage(p, folder, image, delegate { SaveLog(); FinishRead(folder, target, converted, archive, stage, p); });
+                });
             });
         }
 
@@ -2012,36 +2019,65 @@ namespace KryoFluxGui
                 // DTC adds _s0 or _s1 to the name of single sided images.
                 string[] images = { output + p.Extension, output + "_s0" + p.Extension, output + "_s1" + p.Extension };
                 foreach (string f in images) if (File.Exists(f)) throw new IOException("The image already exists: " + f);
-                string track = tracks[low * 2 + (tracks.ContainsKey(low * 2) ? 0 : 1)];
-                string prefix = track.Substring(0, track.Length - "00.0.raw".Length);
-                string args = Dtc.ImageCommand(p, prefix, images[0]);
                 Directory.CreateDirectory(Path.GetDirectoryName(output));
                 StoreSettings();
+                CreateImage(p, sourceFile, images[0], delegate(Dictionary<int, TrackState> seen)
+                {
+                    List<string> made = new List<string>(), bad = new List<string>();
+                    foreach (string f in images)
+                    {
+                        if (!File.Exists(f)) continue;
+                        if (new FileInfo(f).Length > 0) made.Add(Path.GetFileName(f)); else File.Delete(f); // DTC leaves an empty file when it fails
+                    }
+                    foreach (KeyValuePair<int, TrackState> t in seen) if (t.Value == TrackState.Bad && tracks.ContainsKey(t.Key)) bad.Add(string.Format("{0:00}.{1}", t.Key / 2, t.Key % 2));
+                    bad.Sort();
+                    if (stopping) { SetStatus("Stopped: the image is not complete."); return; }
+                    if (made.Count == 0) { if (!outputFailed) SetStatus("DTC created no image: check that the preset fits this disk."); return; }
+                    string m = "Image created: " + string.Join(", ", made.ToArray()) + "."
+                        + (bad.Count == 0 ? "" : string.Format(" DTC reports errors on {0} tracks: {1}.", bad.Count, string.Join(", ", bad.ToArray())));
+                    SetStatus(m);
+                    if (archive != null)
+                        Background(delegate { PackDump(stage, archive); RemoveFolder(Path.GetDirectoryName(stage)); }, delegate(Exception e) { EndConvert(e, m, archive); });
+                });
+            });
+        }
+
+        static bool IsCommodore(Profile p) { return p.Extension == ".d64" || p.Extension == ".g64" || p.Name.StartsWith("Commodore 64", StringComparison.Ordinal); }
+
+        /// <summary>DTC creates an image from a dump, without the false pulses when the preset is for C64 disks. done: what it says of the tracks.</summary>
+        void CreateImage(Profile p, string dump, string image, Action<Dictionary<int, TrackState>> done)
+        {
+            string prefix = "", report = "";
+            int last = -1;
+            Action start = delegate
+            {
+                int end = p.End;
+                // A fat track would be written twice, in an image that nobody can open.
+                if (p.Extension == ".d64" && last >= 68) p.End = Math.Min(p.End, last);
+                string args = Dtc.ImageCommand(p, prefix, image);
+                p.End = end;
                 imageTracks = new Dictionary<int, TrackState>();
                 SetStatus("Creating the image...");
-                try
-                {
-                    RunDtc(args, null, delegate
-                    {
-                        Dictionary<int, TrackState> seen = imageTracks; imageTracks = null;
-                        List<string> made = new List<string>(), bad = new List<string>();
-                        foreach (string f in images)
-                        {
-                            if (!File.Exists(f)) continue;
-                            if (new FileInfo(f).Length > 0) made.Add(Path.GetFileName(f)); else File.Delete(f); // DTC leaves an empty file when it fails
-                        }
-                        foreach (KeyValuePair<int, TrackState> t in seen) if (t.Value == TrackState.Bad && tracks.ContainsKey(t.Key)) bad.Add(string.Format("{0:00}.{1}", t.Key / 2, t.Key % 2));
-                        bad.Sort();
-                        if (stopping) { SetStatus("Stopped: the image is not complete."); return; }
-                        if (made.Count == 0) { if (!outputFailed) SetStatus("DTC created no image: check that the preset fits this disk."); return; }
-                        string m = "Image created: " + string.Join(", ", made.ToArray()) + "."
-                            + (bad.Count == 0 ? "" : string.Format(" DTC reports errors on {0} tracks: {1}.", bad.Count, string.Join(", ", bad.ToArray())));
-                        SetStatus(m);
-                        if (archive != null)
-                            Background(delegate { PackDump(stage, archive); RemoveFolder(Path.GetDirectoryName(stage)); }, delegate(Exception e) { EndConvert(e, m, archive); });
-                    });
-                }
+                try { RunDtc(args, null, delegate { Dictionary<int, TrackState> seen = imageTracks; imageTracks = null; done(seen); }); }
                 catch { imageTracks = null; throw; }
+            };
+            MethodInvoker find = delegate
+            {
+                foreach (string f in DiskConvert.FindTracks(dump).Values) { prefix = f.Substring(0, f.Length - "00.0.raw".Length); break; }
+            };
+            if (!IsCommodore(p)) { find(); start(); return; }
+            SetStatus("Preparing the dump...");
+            Background(delegate
+            {
+                string clean = TempFiles.NewFolder("clean");
+                if (C64.Clean(dump, clean, true, out report, out last)) dump = clean;
+                find();
+            }, delegate(Exception e)
+            {
+                if (e != null) { Fail(e); return; }
+                SetBusy(false);
+                if (report != "") Log(report);
+                Guard(delegate { start(); });
             });
         }
 
@@ -2903,7 +2939,9 @@ namespace KryoFluxGui
                 if (ext == ".raw")
                 {
                     string moved = TempFiles.NewFolder("write");
+                    int last;
                     if (Splice.Move(raw, moved, start, end, side, out splices)) raw = moved;
+                    else if (splices == "" && C64.Clean(raw, moved, false, out splices, out last)) raw = moved;
                 }
                 if (type == 4 && ext != ".raw")
                 {

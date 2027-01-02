@@ -169,7 +169,7 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **RAW dumps of Amiga and Mac disks**: these computers ignore the index, so a sector can be across it and would be broken where the
   written track starts and ends. Before writing, the start of those tracks is moved to the widest gap between two sectors; the pulses
   stay the same. The log lists the moved tracks and the tracks without known sectors, as those of many protections, which are written
-  as they are, from index to index. The dump is not changed, and the dumps of the other systems are written as they are.
+  as they are, from index to index. The dump is not changed. Those of C64 disks are cleaned (see *C64 disks* below), and the dumps of the other systems are written as they are.
 - **Sides** (Read and Write): the preset sets it, then only this box decides which sides are read, written, formatted and verified.
   `Automatic` follows the preset. With `0 + 1`, writing a single sided image also erases side 1.
 - **Simulate**: the analysis-only run described in the KryoFlux manual (`-m1`). It does not use the board.
@@ -262,7 +262,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 - Sector analysis handles IBM MFM and FM, AmigaDOS and Macintosh or Apple II 3.5" GCR only. IMG files use 512-byte sectors, 1024-byte
   sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
-- **C64 disks**: the false pulses that the drives for PC disks add to the long intervals of these disks are removed when the sectors are decoded; the RAW files stay as they were read.
+- **C64 disks**: the false pulses that the drives for PC disks add to the long intervals of these disks are removed when the sectors are decoded, before DTC creates an image and before a dump is written. The log tells how many they were, and the RAW files stay as they were read.
+  A fat track is stored once in a D64 image.
   The files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed. The second side of a disk that was turned over in the drive is not decoded.
   In the map the tracks go by two and begin from 0, as the drive counts them, while the sector list has the numbers of the Commodore, from 1 to 35.
   Of a GEOS file made of many parts only the list of the parts is extracted. 1581 disks are recognised, but their files cannot be listed.

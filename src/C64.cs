@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace KryoFluxGui
 {
@@ -92,21 +93,86 @@ namespace KryoFluxGui
         /// </summary>
         internal static void ToCells(FluxStream s, double cellUs, List<byte> cells, List<double> time)
         {
+            int pairs;
+            FluxStream clean = new FluxStream();
+            clean.Flux = RealPulses(s.Flux, cellUs, out pairs); clean.IndexTime = s.IndexTime;
+            Mfm.ToCells(clean, cellUs, cells, time);
+        }
+
+        /// <summary>The intervals without the false pulses, which come in pairs.</summary>
+        static int[] RealPulses(int[] all, double cellUs, out int pairs)
+        {
             double cell = cellUs * FluxStream.TicksPerUs;
-            List<int> flux = new List<int>(s.Flux.Length);
-            for (int i = 0; i < s.Flux.Length; i++)
+            List<int> flux = new List<int>(all.Length);
+            pairs = 0;
+            for (int i = 0; i < all.Length; i++)
             {
-                int f = s.Flux[i];
-                if (f < cell * 0.75 && flux.Count > 0 && i + 1 < s.Flux.Length)
+                int f = all[i];
+                if (f < cell * 0.75 && flux.Count > 0 && i + 1 < all.Length)
                 {
-                    double all = (flux[flux.Count - 1] + (double)f + s.Flux[i + 1]) / cell;
-                    if (all > 2.6 && all < 3.4) { flux[flux.Count - 1] += f + s.Flux[++i]; continue; }
+                    double sum = (flux[flux.Count - 1] + (double)f + all[i + 1]) / cell;
+                    if (sum > 2.6 && sum < 3.4) { flux[flux.Count - 1] += f + all[++i]; pairs++; continue; }
                 }
                 flux.Add(f);
             }
-            FluxStream clean = new FluxStream();
-            clean.Flux = flux.ToArray(); clean.IndexTime = s.IndexTime;
-            Mfm.ToCells(clean, cellUs, cells, time);
+            return flux.ToArray();
+        }
+
+        /// <summary>
+        /// DTC takes the false pulses for data, in the images that it creates and in the disks that it writes. Copies the dump of a C64 disk
+        /// without them to output. False, with nothing written, when the disk is another one or has none of them. known: no need to recognise it.
+        /// last: the last cylinder with a track of its own, for images of sectors; what comes after is the same track, or nothing. -1 when unknown.
+        /// </summary>
+        internal static bool Clean(string folder, string output, bool known, out string report, out int last)
+        {
+            SortedDictionary<int, string> files = DiskConvert.FindTracks(folder);
+            report = ""; last = -1;
+            int seen = 0;
+            foreach (KeyValuePair<int, string> f in files)
+            {
+                if (known) break;
+                if (f.Key % 4 != 0) continue;
+                if (++seen > 4) break;
+                known = Mfm.Analyse(FluxStream.Load(f.Value)).C64;
+            }
+            if (!known) return false;
+
+            SortedDictionary<int, byte[]> cleaned = new SortedDictionary<int, byte[]>();
+            int total = 0, end = -1;
+            ParallelOptions few = new ParallelOptions();
+            few.MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 1));
+            try
+            {
+                Parallel.ForEach(files, few, delegate(KeyValuePair<int, string> f)
+                {
+                    FluxStream s = FluxStream.Load(f.Value);
+                    TrackAnalysis a = Mfm.Analyse(s);
+                    double cell = a.C64 ? a.CellUs : a.Best().Count > 0 ? 0 : FindCell(s); // a track of its own format too
+                    int pairs = 0;
+                    byte[] file = null;
+                    if (cell > 0)
+                    {
+                        int[] flux = RealPulses(s.Flux, cell, out pairs);
+                        if (pairs > 0) file = FluxStream.Build(flux, s.IndexTime);
+                    }
+                    lock (cleaned)
+                    {
+                        if (file != null) { cleaned[f.Key] = file; total += pairs; }
+                        if (a.C64 && f.Key % 2 == 0) foreach (Sector x in a.Best().Values) if (x.C * 2 == f.Key / 2) end = Math.Max(end, f.Key / 2);
+                    }
+                });
+            }
+            catch (AggregateException e) { throw e.GetBaseException(); }
+            last = end;
+            if (total == 0) return false;
+            Directory.CreateDirectory(output);
+            foreach (KeyValuePair<int, string> f in files)
+            {
+                string to = Path.Combine(output, string.Format("track{0:00}.{1}.raw", f.Key / 2, f.Key % 2));
+                if (cleaned.ContainsKey(f.Key)) File.WriteAllBytes(to, cleaned[f.Key]); else File.Copy(f.Value, to);
+            }
+            report = "Removed " + total + " pairs of false pulses of the drive (the RAW files are not changed).";
+            return true;
         }
 
         /// <summary>
