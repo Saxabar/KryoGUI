@@ -448,7 +448,9 @@ namespace KryoFluxGui
                 bad |= !ok;
                 if (b != null) Array.Copy(b, 2, r, i * Content, Math.Min(Content, r.Length - i * Content));
             }
-            f.Problem = bad ? "a damaged sector: the rest of the file cannot be found" : c.Loop ? "its sectors do not end" : parts.Contains(f) ? "a GEOS file in many parts: only the list of them is extracted" : "";
+            // The chain stops at the first sector that cannot be read.
+            f.OutOfReach = bad && turned && c.Sectors[c.Sectors.Count - 1] >> 8 <= C64.Hidden / 2;
+            f.Problem = f.OutOfReach ? "incomplete: it uses the tracks 1 to 4, out of the reach of the head" : bad ? "a damaged sector: the rest of the file cannot be found" : c.Loop ? "its sectors do not end" : parts.Contains(f) ? "a GEOS file in many parts: only the list of them is extracted" : "";
             f.Damaged = f.Problem != "";
             return r;
         }

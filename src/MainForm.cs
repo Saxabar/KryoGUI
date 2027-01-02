@@ -760,7 +760,7 @@ namespace KryoFluxGui
             {
                 for (; next < folders.Count && string.Compare(folders[next] + "\\", f.Path, StringComparison.OrdinalIgnoreCase) < 0; next++) ShowFolder(folders[next]);
                 fileList.AddRow(f, f.Path, f.Size.ToString("N0"), f.Time, volume.AttributeText(f.Attributes), f.Checksum);
-                if (f.Damaged) fileList.Items[fileList.Items.Count - 1].ForeColor = Color.Firebrick;
+                if (f.Damaged) fileList.Items[fileList.Items.Count - 1].ForeColor = f.OutOfReach ? Color.DarkGoldenrod : Color.Firebrick;
             }
             while (next < folders.Count) ShowFolder(folders[next++]);
             fileList.EndUpdate(); fileList.FitName();
@@ -876,7 +876,7 @@ namespace KryoFluxGui
                 Volume v = volume; byte[] b = null;
                 ReadListed(delegate { b = v.ReadFile(f); }, delegate
                 {
-                    foreach (ListViewItem i in fileList.Items) if (i.Tag == f) i.ForeColor = f.Damaged ? Color.Firebrick : fileList.ForeColor;
+                    foreach (ListViewItem i in fileList.Items) if (i.Tag == f) i.ForeColor = f.OutOfReach ? Color.DarkGoldenrod : f.Damaged ? Color.Firebrick : fileList.ForeColor;
                     SetStatus(f.Path + ": " + (f.Damaged ? f.Problem : "opened") + ".");
                     FileViewer w = new FileViewer(f.Path, b, v.TextPart(f, b), v.CodePage, f.Problem, hex, logBox.Font);
                     w.Icon = Icon;
@@ -1256,15 +1256,17 @@ namespace KryoFluxGui
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
                 List<string> bad = new List<string>();
+                int unreachable = 0;
                 foreach (ListViewItem i in fileList.Items)
                 {
                     DiskFile f = i.Tag as DiskFile;
                     if (f == null || !targets.ContainsKey(f)) continue;
-                    i.ForeColor = f.Damaged ? Color.Firebrick : fileList.ForeColor;
+                    i.ForeColor = f.OutOfReach ? Color.DarkGoldenrod : f.Damaged ? Color.Firebrick : fileList.ForeColor;
+                    if (f.OutOfReach) unreachable++;
                     if (f.Damaged) { bad.Add(f.Path + ": " + f.Problem); Log(f.Path + ": " + f.Problem); }
                 }
                 string m = string.Format("{0} extracted to {1}.", targets.Count == 1 ? "1 file" : targets.Count + " files", folder);
-                if (bad.Count > 0) m += string.Format(" {0} of them are damaged.", bad.Count);
+                if (bad.Count > 0) m += string.Format(" {0} of them are {1}.", bad.Count, unreachable == bad.Count ? "incomplete" : unreachable > 0 ? "damaged or incomplete" : "damaged");
                 Log(m); SetStatus(m);
                 if (bad.Count > 0) Ask.Show(m + "\r\n\r\n" + string.Join("\r\n", bad.GetRange(0, Math.Min(15, bad.Count)).ToArray()) + (bad.Count > 15 ? "\r\n..." : ""), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             });
