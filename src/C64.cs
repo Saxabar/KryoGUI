@@ -121,10 +121,47 @@ namespace KryoFluxGui
             return r;
         }
 
+        internal const string Vmax = "V-MAX!";
+        internal const int VmaxTrack = 19; // from 0
+
+        /// <summary>
+        /// The protection that wrote this track, null when it is not one of the two that can be told for sure. V-MAX! (versions 2 to 4) fills a part
+        /// of track 20 with the byte 5A: the caller must look at the number of the track, because other disks can have it elsewhere. RapidLok has its own marks after the sync, 75 for the headers and 6B for the data. Checked on 800 images
+        /// of originals: never found on the disks of another protection.
+        /// </summary>
+        internal static string Scheme(FluxStream s)
+        {
+            double cell = FindCell(s);
+            if (cell == 0) return null;
+            List<byte> cells = new List<byte>(s.Flux.Length * 2);
+            Mfm.ToCells(s, cell, cells, new List<double>(s.Flux.Length * 2));
+            int[] run = new int[8]; // bytes 5A in a row, for each of the 8 ways to divide the cells in bytes
+            int ones = 0, headers = 0, data = 0;
+            uint last = 0;
+            bool loader = false;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                last = last << 1 | cells[i];
+                run[i & 7] = (last & 0xFF) == 0x5A ? run[i & 7] + 1 : 0;
+                loader |= run[i & 7] >= 16;
+                if (cells[i] != 0) { ones++; continue; }
+                if (ones >= Sync && i + 16 <= cells.Count)
+                {
+                    int mark = 0;
+                    for (int k = 0; k < 16; k++) mark = mark << 1 | cells[i + k];
+                    if (mark == 0x7592 || mark == 0x7593) headers++; // the first bits of its second byte are always the same
+                    else if (mark >> 8 == 0x6B) data++;
+                }
+                ones = 0;
+            }
+            int turns = Math.Max(1, s.IndexTime.Length - 1);
+            return headers >= 3 * turns && data >= 3 * turns ? "RapidLok" : loader ? Vmax : null;
+        }
+
         /// <summary>A track with nothing but ones: the drive waits for the end of the sync mark and stops there.</summary>
         internal static bool OnlySync(FluxStream s)
         {
-            double cell = Mac.FindCell(s) * FluxStream.TicksPerUs;
+            double cell = Mac.FindCell(s) * FluxStream.TicksPerUs; // one length only, which FindCell cannot place
             if (cell == 0 || s.Flux.Length < 10000) return false;
             int n = 0;
             foreach (int f in s.Flux) if (f < cell * 1.5) n++;

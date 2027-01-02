@@ -33,6 +33,7 @@ namespace KryoFluxGui
             public int AcrossIndex = -1, HiddenAfter = -1; // number of a sector
             public int Hidden;          // bytes that are not those of a gap
             public bool OnlySync;       // of a C64 disk
+            public string Scheme;       // protection of a C64 disk known by its marks
         }
 
         /// <summary>A row of the report.</summary>
@@ -103,7 +104,7 @@ namespace KryoFluxGui
                 {
                     t.Lock = Copylock.Find(s, out t.IndexInGap);
                     t.Closes = Splice.Find(s);
-                    t.OnlySync = C64.OnlySync(s);
+                    t.OnlySync = C64.OnlySync(s); t.Scheme = C64.Scheme(s);
                     t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
                 }
             }
@@ -112,6 +113,7 @@ namespace KryoFluxGui
                 Measure(s, t); FindAtariLock(t);
                 t.Names = Credits.Find(t.A); t.DiscSys = Credits.IsDiscSys(t.A);
                 if (!t.A.Own) Look(s, t);
+                if (t.A.C64) t.Scheme = C64.Scheme(s);
             }
             return t;
         }
@@ -290,6 +292,8 @@ namespace KryoFluxGui
                 Headline = any ? "Nothing can be compared." : "The disk is unformatted or erased.";
                 Advice = any ? "No track has standard PC, Amiga, Macintosh or Commodore 64 sectors. Keep the RAW files." : "There is nothing to keep.";
                 foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.Lock != Copylock.State.None) Report(TrackList(new List<int>(new int[] { t.Key })), LockText(t.Value), true);
+                string known = AddSchemes(1);
+                if (known != "") { Headline = "The disk is protected: " + known + "."; Advice = "No track has standard sectors. Keep " + (image ? "this image." : "the RAW files."); }
                 return;
             }
             int step = DiskConvert.DetectStep(good), last = 0;
@@ -332,7 +336,7 @@ namespace KryoFluxGui
                 int c = t.Key / 2;
                 if (c % step != 0) continue;
                 TrackAnalysis a = t.Value.A;
-                if (a.Best().Count == 0)
+                if (a.Best().Count == 0 || c64 && a.Fm && a.GoodCount == 0) // GCR can look like an FM header
                 {
                     // Tracks after the end of the data and unused sides are often empty or hold remains of other disks.
                     if (c > last || !sides[t.Key % 2]) continue;
@@ -366,6 +370,7 @@ namespace KryoFluxGui
             Signs = signs.Count;
             foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
             AddNames();
+            if (c64) AddSchemes(step);
             foreach (KeyValuePair<string, List<int>> f in found) if (IsName(f.Key)) Report(TrackList(f.Value), f.Key, true);
             List<string> names = new List<string>();
             foreach (Finding f in Findings) { string n = f.What.Substring(0, f.What.IndexOf(" protection", StringComparison.Ordinal)); if (!names.Contains(n)) names.Add(n); }
@@ -390,9 +395,29 @@ namespace KryoFluxGui
             else
             {
                 Headline = names.Count > 0 ? "There is the loader of a protection" + name + "." : "No signs of protection.";
-                Advice = part ? "" : names.Count > 0 ? "All the tracks are normal: a sector image is enough." : "A sector image is enough.";
+                Advice = part ? "" : names.Count > 0 ? "All the tracks are normal: a sector image is enough."
+                    : c64 ? "Some protections of the Commodore 64 cannot be seen here: for an original keep " + (image ? "this image" : "the RAW files") + " too." : "A sector image is enough.";
             }
             if (part) Advice = (Advice + " Only the first " + Count(last / step + 1, "cylinder") + " could be checked.").Trim();
+        }
+
+        /// <summary>Track 20 of a C64 disk. The distance of the tracks is not known when none is good: step is 1 then.</summary>
+        static bool InLoader(int cylinder, int step) { return cylinder == C64.VmaxTrack * step || step == 1 && cylinder == C64.VmaxTrack * 2; }
+
+        /// <summary>Reports the protections of the C64 known by their marks, and returns their names.</summary>
+        string AddSchemes(int step)
+        {
+            List<string> names = new List<string>();
+            foreach (string name in new string[] { C64.Vmax, "RapidLok" })
+            {
+                List<int> on = new List<int>();
+                foreach (KeyValuePair<int, Track> t in tracks) if (t.Key / 2 % step == 0 && t.Value.Scheme == name && (name != C64.Vmax || InLoader(t.Key / 2, step))) { on.Add(t.Key); signs.Add(t.Key); }
+                if (on.Count == 0) continue;
+                names.Add(name);
+                Report(TrackList(on), name + " protection: known by " + (name == "RapidLok" ? "the marks of its sectors" : "the bytes of its loader"), true);
+            }
+            Signs = signs.Count;
+            return string.Join(", ", names.ToArray());
         }
 
         static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }

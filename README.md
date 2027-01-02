@@ -238,7 +238,9 @@ The code is limited to C# 5, the newest version that compiler supports.
   of the Spectrum +3, KBI, and others of the Amstrad CPC (ERE, Laser Load, P.M.S., W.R.M, Studio B, Mean, CAAV, Amsoft). Versions without the name are not recognised.
   Headers in a row without data, as on the disks of *Lemmings*, are not counted as errors. Damaged sectors can look like weak bits. On C64 disks it looks for what the DOS
   of the 1541 does not write: wrong checksums in the data and in the headers, headers without data, other disk identifiers, more sectors, tracks after the 35th, with the density of other
-  tracks, with their own format, or with only a sync mark. It does not name their protections, and does not look at the half tracks. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
+  tracks, with their own format, or with only a sync mark. It names RapidLok by the marks of its sectors and V-MAX! (versions 2 to 4) by the bytes
+  of its loader on track 20; the others, such as the Cyan Loader, have no mark that is only theirs. It does not look at the half tracks, so a C64 disk without signs can still be protected.
+  For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
   made from the RAW files is cut in another place and may not work.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M
   drive or in a 3.5" 300 rpm drive, where the data is slowed down to keep its place on the disk.
