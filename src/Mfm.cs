@@ -234,7 +234,7 @@ namespace KryoFluxGui
                 {
                     int size = 128 << (last.N & 7);
                     byte[] d = Read(cells, p, 3 + size);
-                    if (d.Length < 3 + size) break; // cut by the end of the capture: not a disk error
+                    if (d.Length < 3 + size) continue; // cut by the end of the capture: not a disk error, and a false size can hide other sectors
                     last.DataOk = CrcAfterSync(d) == 0;
                     last.End = time[p + 16 * (3 + size) - 1];
                     last.Deleted = d[0] == 0xF8;

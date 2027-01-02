@@ -77,7 +77,7 @@ footer{font-size:15px;margin-top:40px}
 </div>
 </section>
 <section class="band pale"><div class="two">
-<div><h2>See the magnetic signal</h2><p>Every point is the time between two pulses. A good track has thin, separate bands; a weak or damaged area scatters between them. The track map and the graph also work on images that describe the tracks, such as HFE.</p><img class="shot" src="flux-graph.png" width="1100" height="512" loading="lazy" alt="Flux graph of a track, with its nine sectors below"></div>
+<div><h2>See the magnetic signal</h2><p>Every point is the time between two pulses. A good track has thin, separate bands; a weak or damaged area scatters between them. The track map and the graph also work on images that describe the tracks, such as HFE. All the bytes of a track can be shown too, with its headers, sync marks and gaps.</p><img class="shot" src="flux-graph.png" width="1100" height="512" loading="lazy" alt="Flux graph of a track, with its nine sectors below"></div>
 <div><h2>Get the files out</h2><p>Files are listed from a floppy, a dump or an image, opened as text or hexadecimal, and extracted to a folder. The samples of Akai and Ensoniq disks can be saved as WAV files.</p><img class="shot" src="files.png" width="1100" height="731" loading="lazy" alt="List of the files on a disk, next to the track map"></div>
 </div></section>
 <section class="band" id="formats">
@@ -89,7 +89,7 @@ footer{font-size:15px;margin-top:40px}
 <section class="band pale" id="protections"><div class="two">
 <div><h2>Copy protected disks</h2>
 <p>The Protections report lists what a normal disk would not have: odd sectors, weak bits, long tracks, changes of speed or density. It tells whether a sector image is enough or the RAW files must be kept.</p>
-<p>It names only Copylock, on Amiga and Atari ST disks, and it does not cover C64 disks. Not every protection can be reproduced on a real disk.</p></div>
+<p>It names Copylock on Amiga and Atari ST disks, and several protections of the Spectrum +3 and of the Amstrad CPC, such as Speedlock and Alkatraz. It does not cover C64 disks. Not every protection can be reproduced on a real disk.</p></div>
 <dl><div><dt>RAW dumps</dt><dd>Written back directly. They are always the copy to keep.</dd></div><div><dt>IPF and G64</dt><dd>Amiga, C64 and others: written by DTC as they are.</dd></div><div><dt>STX / Pasti</dt><dd>Atari ST: the tracks are rebuilt with their weak bits, wrong checksums, overlapping sectors, long tracks and speed changes, then written. An STX can also be made from a dump.</dd></div><div><dt>APD</dt><dd>Archimedes: made from a dump, written and converted. Most protections survive, but not weak bits or variable speed tracks.</dd></div><div><dt>DUF</dt><dd>X68000: made from a dump for the XM6 Pro-68k emulator, for disks with the protection on track 4.1.</dd></div><div><dt>HFE</dt><dd>PC-type disks: version 3, for the Gotek and HxC emulators that read it, keeps the weak sectors. In the normal version weak bits and changes of speed are lost, so it suits only the simpler protections.</dd></div></dl>
 </div></section>
 <section class="band end" id="start">

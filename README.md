@@ -15,7 +15,7 @@ on an Amiga and on a Macintosh 128K. The Files page works with PC floppies in 3.
 ## Without a KryoFlux board
 
 The board and DTC are needed only to read, write, format and check real disks. Everything that works on files needs neither of them:
-opening images and RAW dumps, listing, extracting and changing files, converting images, the track map, the flux graph and the protection report.
+opening images and RAW dumps, listing, extracting and changing files, converting images, the track map, the flux graph, the bytes of a track and the protection report.
 
 So it can help also those who have a [Greaseweazle](https://github.com/keirf/greaseweazle) or another board, or only an emulator or a Gotek.
 KryoGUI does not drive the other boards, but it can share files with their programs. The one of Greaseweazle saves KryoFlux streams when the name
@@ -86,6 +86,11 @@ The code is limited to C# 5, the newest version that compiler supports.
   separate bands, a weak or damaged area scatters between them, an unformatted track is only noise. "Unclear intervals" is
   the share of times far from any whole number of cells. One revolution or all of them, wheel to zoom, drag to move, double
   click for the whole revolution, Enlarge for a larger window. Nothing is drawn below for C64 disks, whose sectors are not decoded.
+- **Track bytes** (button over the flux graph, or right button on a track of the map): all the bytes of a revolution from index to index, as on the
+  disk, with sync marks, headers, data, checksums and the gaps between the sectors in different colours. The list on the left tells where each part begins and whether its
+  checksum is right; choosing one goes to its bytes. In orange the bytes of the sectors that other revolutions read in another way: damage, or weak bits. It can also show
+  the clock bits, and save the bytes to a file. It works with RAW dumps and with the images that describe the tracks, and helps with protections, unknown formats
+  and damaged disks. The text of Amiga and Macintosh sectors cannot be read there, because those disks store it encoded.
 - **Disk map** (tab next to the flux graph): the two sides of the disk as circles, with the first track outside and the index at the
   top. Every sector is where it is on the disk, with the colours of the track map; the gaps of a track with errors are red, those of
   an unstable one are orange. The mouse tells track and sector, a click selects the track. `Enlarge` opens it in a larger window, `Save PNG`
@@ -224,8 +229,12 @@ The code is limited to C# 5, the newest version that compiler supports.
 - **Protections** (in the Read page): looks in the dump just read or opened for what a normal disk of its format does not have:
   tracks with other sectors, sizes, numbers or density, sectors beginning inside another one, wrong checksums that never
   change, data that changes at every revolution, long tracks, parts written at another speed, unformatted tracks. It tells whether a sector image is enough or
-  the RAW files must be kept. Of the protections it names only Copylock: on Amiga disks when the track has all its sync words, in their order and at their distance, and on Atari ST disks when
+  the RAW files must be kept. It also finds short tracks, parts without any signal, data hidden in the gaps and sectors across the index.
+  It works on the images that describe the tracks too (STX, +3 and CPC DSK, UDI, HFE, D88, APD): there the bits are always the same, so a weak sector looks like one with a wrong checksum.
+  Of the protections it names Copylock: on Amiga disks when the track has all its sync words, in their order and at their distance, and on Atari ST disks when
   a sector begins with the name of its author. It also tells whether the parts of different speed are still there. Other versions are not recognised.
+  On PC-type disks it names DiscSYS by its sixteen headers, and the protections that write their name in a sector: Speedlock, Alkatraz, Paul Owens, Three Inch Loader, Hexagon and New Frontier
+  of the Spectrum +3, KBI, and others of the Amstrad CPC (ERE, Laser Load, P.M.S., W.R.M, Studio B, Mean, CAAV, Amsoft). Versions without the name are not recognised.
   Headers in a row without data, as on the disks of *Lemmings*, are not counted as errors. Damaged sectors can look like weak bits. C64 disks are
   not analysed. For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
   made from the RAW files is cut in another place and may not work.

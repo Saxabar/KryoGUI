@@ -16,6 +16,7 @@ namespace KryoFluxGui
 
         byte[] data = new byte[0];
         bool[] marks;
+        Color[] backs;
         Encoding coding = Encoding.ASCII;
         readonly int letter; // width of a character
 
@@ -36,9 +37,12 @@ namespace KryoFluxGui
         int Width10(string s) { return TextRenderer.MeasureText(s, Font, Size.Empty, TextFormatFlags.NoPadding).Width; }
 
         /// <summary>marked can be null, or has one value for each byte.</summary>
-        public void ShowBytes(byte[] bytes, bool[] marked, Encoding characters)
+        public void ShowBytes(byte[] bytes, bool[] marked, Encoding characters) { ShowBytes(bytes, marked, characters, null); }
+
+        /// <summary>colours can be null, or has the background of each byte; the marked ones have their own.</summary>
+        internal void ShowBytes(byte[] bytes, bool[] marked, Encoding characters, Color[] colours)
         {
-            data = bytes; marks = marked; coding = characters;
+            data = bytes; marks = marked; coding = characters; backs = colours;
             VirtualListSize = (data.Length + RowBytes - 1) / RowBytes;
             Invalidate();
         }
@@ -50,11 +54,14 @@ namespace KryoFluxGui
             Color ink = selected ? SystemColors.HighlightText : SystemColors.WindowText;
             int left = e.Bounds.X + 5, at = e.ItemIndex * RowBytes;
             string text = e.SubItem.Text;
-            if (marks != null && e.ColumnIndex > 0)
-                using (Brush b = new SolidBrush(MarkColor))
-                    for (int i = 0; i < RowBytes && at + i < marks.Length; i++)
-                        if (marks[at + i])
-                            e.Graphics.FillRectangle(b, e.ColumnIndex == 1 ? left + Place(i) * letter - 1 : left + i * letter, e.Bounds.Y, e.ColumnIndex == 1 ? letter * 2 + 2 : letter, e.Bounds.Height);
+            if (e.ColumnIndex > 0 && (marks != null || backs != null))
+                for (int i = 0; i < RowBytes && at + i < data.Length; i++)
+                {
+                    bool mark = marks != null && at + i < marks.Length && marks[at + i];
+                    if (!mark && (backs == null || selected)) continue;
+                    using (Brush b = new SolidBrush(mark ? MarkColor : backs[at + i]))
+                        e.Graphics.FillRectangle(b, e.ColumnIndex == 1 ? left + Place(i) * letter - 1 : left + i * letter, e.Bounds.Y, e.ColumnIndex == 1 ? letter * (mark ? 2 : 3) + (mark ? 2 : 0) : letter, e.Bounds.Height);
+                }
             // One character at a time only in the last column, where the font may not have some of them.
             TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
             if (e.ColumnIndex < 2) TextRenderer.DrawText(e.Graphics, text, Font, new Rectangle(left, e.Bounds.Y, e.Bounds.Width, e.Bounds.Height), ink, flags);

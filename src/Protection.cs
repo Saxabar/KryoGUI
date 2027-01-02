@@ -10,7 +10,8 @@ namespace KryoFluxGui
 {
     /// <summary>
     /// Looks in a dump for what a normal disk of its format does not have, and tells whether a sector image is enough.
-    /// It finds the signs of a protection, and the name only of Copylock on the Amiga and on the Atari ST; damaged sectors can look like weak bits.
+    /// It finds the signs of a protection, and the name of Copylock on the Amiga and on the Atari ST, of DiscSYS and of those that write it in a sector.
+    /// Damaged sectors can look like weak bits.
     /// </summary>
     public sealed class ProtectionReport
     {
@@ -26,6 +27,11 @@ namespace KryoFluxGui
             public bool IndexInGap;     // of the Copylock track
             public int AtariLock = -1;  // number of the sector with the Copylock of the Atari ST
             public double AtariSlower;  // its time compared with the other sectors, 1 when it is the same
+            public List<KeyValuePair<string, int>> Names = new List<KeyValuePair<string, int>>(); // protections written in a sector
+            public bool DiscSys;
+            public double Silence;      // ms without pulses between the sectors, in every revolution
+            public int AcrossIndex = -1, HiddenAfter = -1; // number of a sector
+            public int Hidden;          // bytes that are not those of a gap
         }
 
         public readonly List<string> Lines = new List<string>();
@@ -35,22 +41,43 @@ namespace KryoFluxGui
         readonly SortedDictionary<int, Track> tracks = new SortedDictionary<int, Track>();
         // Keyed by text, so that the tracks with the same finding share a line.
         readonly List<KeyValuePair<string, List<int>>> found = new List<KeyValuePair<string, List<int>>>();
+        bool image;
         readonly HashSet<int> signs = new HashSet<int>(), doubts = new HashSet<int>();
 
         public static ProtectionReport Analyse(string folder)
         {
-            ProtectionReport r = new ProtectionReport();
+            Dictionary<int, Func<FluxStream>> all = new Dictionary<int, Func<FluxStream>>();
+            foreach (KeyValuePair<int, string> f in DiskConvert.FindTracks(folder)) { string file = f.Value; all[f.Key] = delegate { return FluxStream.Load(file); }; }
+            if (all.Count == 0) throw new InvalidDataException("No track files in " + folder);
+            return Analyse(all, false);
+        }
+
+        /// <summary>The tracks of an image that describes them. Its bits are always the same, so the weak ones look like a wrong checksum.</summary>
+        internal static ProtectionReport Analyse(CellDisk d)
+        {
+            Dictionary<int, Func<FluxStream>> all = new Dictionary<int, Func<FluxStream>>();
+            for (int i = 0; i < d.Cylinders * 2; i++)
+            {
+                int key = i;
+                if (key % 2 < d.Heads && d.Tracks[key / 2, key % 2] != null && d.Tracks[key / 2, key % 2].Cells.Length > 0) all[key] = delegate { return ImageConvert.Stream(d, key); };
+            }
+            if (all.Count == 0) throw new InvalidDataException("The image has no tracks.");
+            return Analyse(all, true);
+        }
+
+        static ProtectionReport Analyse(Dictionary<int, Func<FluxStream>> all, bool image)
+        {
+            ProtectionReport r = new ProtectionReport(); r.image = image;
             ParallelOptions o = new ParallelOptions(); o.MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2);
             try
             {
-                Parallel.ForEach(DiskConvert.FindTracks(folder), o, delegate(KeyValuePair<int, string> f)
+                Parallel.ForEach(all, o, delegate(KeyValuePair<int, Func<FluxStream>> f)
                 {
-                    Track t = Load(FluxStream.Load(f.Value));
+                    Track t = Load(f.Value());
                     lock (r.tracks) r.tracks[f.Key] = t;
                 });
             }
             catch (AggregateException e) { throw e.InnerException; }
-            if (r.tracks.Count == 0) throw new InvalidDataException("No track files in " + folder);
             r.Run();
             return r;
         }
@@ -70,7 +97,12 @@ namespace KryoFluxGui
                     t.Turn = (s.IndexTime[1] - s.IndexTime[0]) / FluxStream.TicksPerUs / 1000;
                 }
             }
-            else { Measure(s, t); FindAtariLock(t); }
+            else
+            {
+                Measure(s, t); FindAtariLock(t);
+                t.Names = Credits.Find(t.A); t.DiscSys = Credits.IsDiscSys(t.A);
+                if (!t.A.Amiga && !t.A.Mac) Look(s, t);
+            }
             return t;
         }
 
@@ -88,6 +120,71 @@ namespace KryoFluxGui
             foreach (Sector s in t.A.Sectors) if (s.HeaderOk && s.N == 2 && s.Data != null) (s.R == t.AtariLock ? own : others).Add(s.End - s.Start);
             own.Sort(); others.Sort();
             if (own.Count > 0 && others.Count > 0) t.AtariSlower = 1 + (own[own.Count / 2] - others[others.Count / 2]) / (512 * 16 * t.A.CellUs * FluxStream.TicksPerUs);
+        }
+
+        /// <summary>What a controller does not write by itself: a place without pulses, data between the sectors, a sector across the index.</summary>
+        static void Look(FluxStream s, Track t)
+        {
+            const double Silent = 0.1;      // ms: normal data has a pulse at least every 0.01
+            int turns = s.IndexTime.Length - 1;
+            if (turns < 1) return;
+            double[] longest = new double[turns];
+            double at = 0;
+            foreach (int f in s.Flux)
+            {
+                double end = at + f, ms = f / FluxStream.TicksPerUs / 1000;
+                if (ms >= Silent) for (int i = 0; i < turns; i++) if (at >= s.IndexTime[i] && end <= s.IndexTime[i + 1]) longest[i] = Math.Max(longest[i], ms);
+                at = end;
+            }
+            t.Silence = double.MaxValue;
+            foreach (double l in longest) t.Silence = Math.Min(t.Silence, l);
+
+            Dictionary<int, int> across = new Dictionary<int, int>();
+            foreach (Sector x in t.A.Sectors)
+                if (x.DataOk) for (int i = 1; i < turns; i++) if (x.Start < s.IndexTime[i] && x.End > s.IndexTime[i]) { int n; across.TryGetValue(x.R, out n); across[x.R] = n + 1; }
+            // Near the index the same sector must cross it every time.
+            foreach (KeyValuePair<int, int> n in across) if (turns > 1 && n.Value == turns - 1) t.AcrossIndex = n.Key;
+
+            FindHidden(s, t, turns);
+        }
+
+        /// <summary>
+        /// Gaps with data in them: many different bytes, the same in two revolutions. The first ones are skipped: a drive
+        /// leaves about 20 of no meaning where it stops writing. The rest of a gap is one repeated byte, sometimes out of step.
+        /// </summary>
+        static void FindHidden(FluxStream s, Track t, int turns)
+        {
+            const int Window = 32, Different = 12, Skip = 32;
+            TrackBytes first = TrackBytes.Read(s, t.A, 1, false), second = turns > 1 ? TrackBytes.Read(s, t.A, 2, false) : null;
+            Dictionary<int, byte[]> gaps = GapsOf(first), others = second == null ? gaps : GapsOf(second);
+            foreach (KeyValuePair<int, byte[]> g in gaps)
+            {
+                byte[] b = g.Value, o;
+                if (!others.TryGetValue(g.Key, out o)) continue;
+                int count = 0;
+                for (int i = Skip; i + Window <= b.Length && i + Window <= o.Length; i += Window)
+                {
+                    HashSet<byte> seen = new HashSet<byte>(); bool same = true;
+                    for (int k = i; k < i + Window; k++) { seen.Add(b[k]); same &= b[k] == o[k]; }
+                    if (same && seen.Count >= Different) count += Window;
+                }
+                if (count > t.Hidden) { t.Hidden = count; t.HiddenAfter = g.Key; }
+            }
+        }
+
+        /// <summary>The gaps after the data of good sectors, by the number of the sector. The one cut by the index is not there.</summary>
+        static Dictionary<int, byte[]> GapsOf(TrackBytes t)
+        {
+            Dictionary<int, byte[]> d = new Dictionary<int, byte[]>();
+            for (int i = 1; i + 1 < t.Parts.Count; i++)
+            {
+                TrackPart before = t.Parts[i - 1], p = t.Parts[i];
+                if (!p.Gap || before.Gap || before.Bad || !before.Data || d.ContainsKey(before.Number)) continue;
+                byte[] b = new byte[p.Count];
+                Array.Copy(t.Bytes, p.Offset, b, 0, b.Length);
+                d[before.Number] = b;
+            }
+            return d;
         }
 
         /// <summary>Counts the cells of a revolution and looks for a part written at another speed in two revolutions.</summary>
@@ -239,6 +336,11 @@ namespace KryoFluxGui
                 if (c / step >= end && a.GoodCount > 0) Add(t.Key, "track with data after the usual end of the disk", false);
                 if (ibm) Ibm(t.Key, a, normal, size, speed, heads[t.Key % 2], step);
                 else if (a.MissingCount > 0) Add(t.Key, a.MissingCount + " sectors not found: own format, or damaged", a.GoodCount > 0);
+                if (t.Value.DiscSys) { signs.Add(t.Key); Lines.Add(string.Format("DiscSYS protection: its sixteen headers are on track {0}.{1}", t.Key / 2, t.Key % 2)); }
+                if (ibm && t.Value.Silence >= 0.1) Add(t.Key, "a part without any signal", false);
+                if (ibm && t.Value.Hidden > 0) Add(t.Key, "data hidden in the gap after a sector", false);
+                if (kind == "PC" && t.Value.AcrossIndex >= 0) Add(t.Key, "a sector across the index", false);
+                if (ibm && a.CellUs == speed && length > 0 && t.Value.Cells > 0 && t.Value.Cells < length * 0.97) Add(t.Key, "short track: less data than the others", false);
                 if (t.Value.AtariLock >= 0) Add(t.Key, AtariLockText(t.Value), false);
                 Content(t.Key, a, t.Value.AtariLock);
                 if (kind != "Macintosh" && a.CellUs == speed && length > 0 && t.Value.Cells > length * 1.025)
@@ -248,13 +350,31 @@ namespace KryoFluxGui
             Signs = signs.Count;
             foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
             Lines.Add(string.Format("Normal tracks: {0}, sectors {1} of {2} bytes, {3:0.00} us cells.", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed));
+            bool named = AddNames();
             foreach (KeyValuePair<string, List<int>> f in found) Lines.Add(TrackList(f.Value) + ": " + f.Key);
             AddSplices(step, last, sides);
-            if (Signs > 0) Verdict = string.Format("Unusual tracks: {0}. The disk is probably protected: keep the RAW files, a sector image cannot hold everything.", Signs);
+            if (image) Lines.Add("In an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum.");
+            if (Signs > 0) Verdict = string.Format("Unusual tracks: {0}. The disk is probably protected: keep " + (image ? "this image" : "the RAW files") + ", a sector image cannot hold everything.", Signs);
             else if (Doubts > 0) Verdict = string.Format("Unreadable sectors on {0} track(s): damage, or weak bits of a protection. Clean the disk and read it again: if they stay the same, keep the RAW files.", Doubts);
-            else Verdict = "No signs of protection: a sector image is enough.";
+            else Verdict = named ? "There is the loader of a protection, but all the tracks are normal: a sector image is enough." : "No signs of protection: a sector image is enough.";
+            foreach (int k in signs) last = Math.Max(last, k / 2);
             if (last / step < 34) Verdict = Signs + Doubts > 0 ? Verdict + string.Format(" Only the first {0} cylinders were checked.", last / step + 1)
                 : string.Format("No signs of protection in the first {0} cylinders, the only ones with data in this dump.", last / step + 1);
+        }
+
+        /// <summary>The protections that write their name on the disk.</summary>
+        bool AddNames()
+        {
+            SortedDictionary<string, List<string>> names = new SortedDictionary<string, List<string>>();
+            foreach (KeyValuePair<int, Track> t in tracks)
+                foreach (KeyValuePair<string, int> n in t.Value.Names)
+                {
+                    if (!names.ContainsKey(n.Key)) names[n.Key] = new List<string>();
+                    names[n.Key].Add(string.Format("track {0}.{1} sector {2}", t.Key / 2, t.Key % 2, n.Value));
+                }
+            foreach (KeyValuePair<string, List<string>> n in names)
+                Lines.Add(n.Key + " protection: its name is in " + string.Join(", ", n.Value.GetRange(0, Math.Min(3, n.Value.Count)).ToArray()) + (n.Value.Count > 3 ? "..." : ""));
+            return names.Count > 0;
         }
 
         /// <summary>

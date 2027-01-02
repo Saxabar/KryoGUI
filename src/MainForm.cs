@@ -53,6 +53,7 @@ namespace KryoFluxGui
         internal FluxView flux, fluxWindow; // the second one is in its own window, null when closed
         internal ComboBox fluxRevolution;
         internal SectorViewer sectorWindow; // null when closed
+        internal TrackViewer trackWindow;   // null when closed
         string logPath; // log file of the operation in progress, saved when it ends
         internal CheckBox saveLog, pack7z, sound;
         internal static Action<bool> PlaySound = Boing.Play;
@@ -168,7 +169,10 @@ namespace KryoFluxGui
             Button enlarge = MakeButton("Enlarge", delegate { EnlargeFlux(); });
             new ToolTip().SetToolTip(flux, "Each point is the time between two pulses. A good track has thin separate bands.\r\nWheel: zoom. Drag: move. Double click: whole revolution.");
             fluxRevolution.Anchor = AnchorStyles.Left; enlarge.Margin = new Padding(3, 1, 3, 1);
-            tools.Controls.Add(fluxRevolution); tools.Controls.Add(enlarge);
+            Button bytes = MakeButton("Track bytes", delegate { OpenTrack(map.Selected); });
+            bytes.Margin = enlarge.Margin;
+            new ToolTip().SetToolTip(bytes, "All the bytes of the track, with its headers, sync marks and gaps");
+            tools.Controls.Add(fluxRevolution); tools.Controls.Add(enlarge); tools.Controls.Add(bytes);
             graph.Controls.Add(flux); graph.Controls.Add(tools);
             DiskView circles = new DiskView(map); circles.Dock = DockStyle.Fill;
             FlowLayoutPanel diskTools = new FlowLayoutPanel(); diskTools.Dock = DockStyle.Right; diskTools.AutoSize = true; diskTools.FlowDirection = FlowDirection.TopDown; diskTools.WrapContents = false; diskTools.BackColor = SystemColors.Window;
@@ -1396,6 +1400,7 @@ namespace KryoFluxGui
             menu.Items.Add("Export " + track + (dump ? "..." : " (RAW dumps only)"), null, delegate { ExportTrack(key); }).Enabled = dump && map.AnalysisOf(key) != null;
             menu.Items.Add("Import " + track + (!dump ? " (RAW dumps only)" : WithArchive ? " (not with 7z)" : "..."), null, delegate { ImportTrack(key); }).Enabled = dump && CanChangeDump;
             menu.Items.Add("Re-read " + track + (!dump ? " (RAW dumps only)" : WithArchive ? " (not with 7z)" : FromDrive ? "" : " (choose its drive as the source)"), null, delegate { StartReread(new List<int>(new int[] { key }), true); }).Enabled = dump && FromDrive && CanChangeDump;
+            menu.Items.Add("Show the bytes of " + track, null, delegate { map.Select(key); OpenTrack(key); }).Enabled = dump || ShowsImage || FluxFile(key) != null;
             if (!choose) return true;
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(string.Format("{0} from track {1:00}", what, key / 2), null, delegate { ChooseTracks(Range.Start, key); });
@@ -1681,7 +1686,7 @@ namespace KryoFluxGui
             if (!b && steps > 0) return;
             foreach (Control c in lockable) c.Enabled = !b;
             stopButton.Enabled = b && dtcRunning;
-            protectionButton.Enabled = !b && dumpFolder != "";
+            protectionButton.Enabled = !b && (dumpFolder != "" || ShowsImage);
             if (!b) rereadButton.Enabled = dumpFolder != "" && CanChangeDump && map.Doubtful().Count > 0;
             if (!FromDrive) foreach (Control c in driveOnly) c.Enabled = false;
             Conversion to = readTarget.SelectedItem as Conversion;
@@ -2233,6 +2238,7 @@ namespace KryoFluxGui
             ShowEntries();
             if (!FromImage) FillDestinations(new string[0]);
             FillTargets();
+            if (!busy) protectionButton.Enabled = dumpFolder != "" || ShowsImage;
         }
 
         void OpenFile()
@@ -2361,6 +2367,7 @@ namespace KryoFluxGui
                 map.Clear(); sectors.Items.Clear(); dumpFolder = "";
                 SetSource(path, false);
                 imageCells = found == null ? null : cells;
+                protectionButton.Enabled = ShowsImage;
                 if (found != null) foreach (KeyValuePair<int, TrackAnalysis> t in found)
                 {
                     map.Set(t.Key, t.Value.Best().Count == 0 && ImageConvert.IsEmpty(cells, t.Key) ? TrackState.Unformatted : TrackState.Captured);
@@ -2434,13 +2441,13 @@ namespace KryoFluxGui
         /// <summary>Lists what the dump shown in the map has that a normal disk has not.</summary>
         void ReportProtections()
         {
-            string folder = dumpFolder; ProtectionReport r = null;
+            string folder = dumpFolder; ProtectionReport r = null; CellDisk cells = ShowsImage ? imageCells : null;
             SetStatus("Looking for protections...");
-            Background(delegate { r = ProtectionReport.Analyse(folder); }, delegate(Exception e)
+            Background(delegate { r = cells != null ? ProtectionReport.Analyse(cells) : ProtectionReport.Analyse(folder); }, delegate(Exception e)
             {
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
-                Log("Protection report: " + ShownName(folder));
+                Log("Protection report: " + ShownName(cells != null ? sourceFile : folder));
                 foreach (string l in r.Lines) Log(l);
                 Log(r.Verdict); SetStatus(r.Verdict);
                 List<string> shown = r.Lines.GetRange(0, Math.Min(15, r.Lines.Count));
@@ -2524,19 +2531,62 @@ namespace KryoFluxGui
         /// <summary>The map shows the tracks of an image, not a reading.</summary>
         bool ShowsImage { get { return imageCells != null && dumpFolder == "" && FromImage; } }
 
+        /// <summary>The signal of a track, from the dump or from an image that describes the tracks; null with the reason when there is none.</summary>
+        FluxStream StreamOf(int key, out TrackAnalysis a, out string problem)
+        {
+            problem = key < 0 ? "Select a track in the map." : FromImage && !ShowsImage ? "This image has only the data of the sectors, not the signal." : "There is nothing to show for this track.";
+            a = null;
+            try
+            {
+                string file = FluxFile(key);
+                FluxStream s = file != null ? FluxStream.Load(file) : ShowsImage ? ImageConvert.Stream(imageCells, key) : null;
+                if (s != null) a = map.AnalysisOf(key) ?? Mfm.Analyse(s);
+                return s;
+            }
+            catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; return null; }
+        }
+
+        /// <summary>Shows all the bytes of a track in its window, opened when needed.</summary>
+        void OpenTrack(int key)
+        {
+            bool open = trackWindow != null;
+            if (!open)
+            {
+                trackWindow = new TrackViewer(logBox.Font);
+                trackWindow.Icon = Icon; trackWindow.Font = Font;
+                trackWindow.SaveAs = SaveTrackBytes;
+                trackWindow.FormClosed += delegate { trackWindow = null; };
+            }
+            ShowBytes(key);
+            if (open) trackWindow.Activate(); else trackWindow.Show(this);
+        }
+
+        void ShowBytes(int key)
+        {
+            if (trackWindow == null) return;
+            string problem; TrackAnalysis a;
+            FluxStream s = StreamOf(key, out a, out problem);
+            string title = key < 0 ? "Track bytes" : "Track " + TrackName(key);
+            if (s == null) trackWindow.ShowMessage(title, problem); else trackWindow.ShowTrack(title, s, a);
+        }
+
+        void SaveTrackBytes(string name, byte[] bytes)
+        {
+            Guard(delegate
+            {
+                string output = AskSave("Bytes of the track|*.bin", Path.Combine(readFolder.Text, name));
+                if (output == null) return;
+                File.WriteAllBytes(output, bytes);
+                Log("Track saved: " + output); SetStatus("Track saved: " + Path.GetFileName(output));
+            });
+        }
+
         /// <summary>Draws the flux of a track, only when the graph can be seen.</summary>
         void ShowFlux(int key)
         {
             if (details.SelectedIndex != 1 && fluxWindow == null) return;
-            string problem = key < 0 ? "Select a track in the map." : FromImage && !ShowsImage ? "This image has only the data of the sectors, not the signal." : "There is nothing to show for this track.", file = null;
-            FluxStream s = null; TrackAnalysis a = null;
-            try
-            {
-                file = FluxFile(key);
-                s = file != null ? FluxStream.Load(file) : ShowsImage ? ImageConvert.Stream(imageCells, key) : null;
-                if (s != null) a = map.AnalysisOf(key) ?? Mfm.Analyse(s);
-            }
-            catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; s = null; }
+            string problem; TrackAnalysis a;
+            FluxStream s = StreamOf(key, out a, out problem);
             foreach (FluxView v in new FluxView[] { flux, fluxWindow })
             {
                 if (v == null) continue;
@@ -2591,7 +2641,7 @@ namespace KryoFluxGui
 
         void ShowTrack(int key)
         {
-            ShowFlux(key);
+            ShowFlux(key); ShowBytes(key);
             ListSectors(key);
             TrackAnalysis a = map.AnalysisOf(key);
             if (a != null && !busy) SetStatus(string.Format("Track {0:00}.{1}: {2}, " + (a.Amiga ? "AmigaDOS, " : a.Mac ? "Macintosh, " : a.Fm ? "single density, " : "") + "cell {3:0.00} us, revolution {4:0.0} ms", key / 2, key % 2, TrackMap.NameOf(map.Get(key)), a.CellUs, a.RevolutionMs));
