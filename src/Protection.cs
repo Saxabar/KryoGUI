@@ -52,6 +52,9 @@ namespace KryoFluxGui
         // Keyed by text, so that the tracks with the same finding share a line.
         readonly List<KeyValuePair<string, List<int>>> found = new List<KeyValuePair<string, List<int>>>();
         bool image, turned;
+        bool compared;                  // there were sectors to compare
+        int cylinders;                  // how many could be checked
+        readonly List<string> names = new List<string>(); // of the protections
         readonly HashSet<int> signs = new HashSet<int>(), doubts = new HashSet<int>();
 
         public static ProtectionReport Analyse(string folder)
@@ -88,22 +91,47 @@ namespace KryoFluxGui
                 });
             }
             catch (AggregateException e) { throw e.InnerException; }
-            r.TurnSide();
+            ProtectionReport second = r.TurnSide();
             r.Run();
+            if (second != null) { second.Run(); r.Join(second); }
             return r;
         }
 
-        /// <summary>The second side of a C64 disk, read without turning it, takes the place that it has when the disk is turned.</summary>
-        void TurnSide()
+        /// <summary>
+        /// The second side of a C64 disk, read without turning it, takes the place that it has when the disk is turned. With the first side in the
+        /// same dump it is another disk, with its own identifier: returns the report for it, still to be made.
+        /// </summary>
+        ProtectionReport TurnSide()
         {
-            bool first = false;
-            foreach (KeyValuePair<int, Track> t in tracks) { turned |= t.Value.A.Turned; first |= t.Key % 2 == 0 && t.Value.A.C64; }
-            if (first) turned = false;
-            if (!turned) return;
-            Dictionary<int, Track> side = new Dictionary<int, Track>();
-            foreach (KeyValuePair<int, Track> t in tracks) if (t.Key % 2 == 1) side[t.Key - 1 + C64.Hidden * 2] = t.Value;
+            bool first = false, second = false;
+            foreach (KeyValuePair<int, Track> t in tracks) { second |= t.Value.A.Turned; first |= t.Key % 2 == 0 && t.Value.A.C64; }
+            if (!second) return null;
+            ProtectionReport r = first ? new ProtectionReport() : this;
+            Dictionary<int, Track> all = new Dictionary<int, Track>(tracks);
             tracks.Clear();
-            foreach (KeyValuePair<int, Track> t in side) tracks[t.Key] = t.Value;
+            r.turned = true; r.image = image;
+            foreach (KeyValuePair<int, Track> t in all)
+                if (t.Key % 2 == 1) r.tracks[t.Key - 1 + C64.Hidden * 2] = t.Value;
+                else if (first) tracks[t.Key] = t.Value;
+            return first ? r : null;
+        }
+
+        /// <summary>Adds what was found on the other side.</summary>
+        void Join(ProtectionReport other)
+        {
+            foreach (Finding f in other.Findings)
+                if (!Findings.Exists(delegate(Finding x) { return x.Where == f.Where && x.What == f.What; })) Findings.Add(f);
+            // What matters comes first, and the notes are the last.
+            List<Finding> sorted = new List<Finding>();
+            for (int pass = 0; pass < 3; pass++) foreach (Finding f in Findings) if ((f.Named ? 0 : f.Where == "Note" ? 2 : 1) == pass) sorted.Add(f);
+            Findings.Clear(); Findings.AddRange(sorted);
+            if (compared && other.compared)
+            {
+                Signs += other.Signs; Doubts += other.Doubts; cylinders = Math.Min(cylinders, other.cylinders);
+                foreach (string n in other.names) if (!names.Contains(n)) names.Add(n);
+                Conclude(true);
+            }
+            else if (!compared && Headline.StartsWith("Nothing", StringComparison.Ordinal)) { Headline = other.Headline; Advice = other.Advice; }
         }
 
         static Track Load(FluxStream s)
@@ -388,17 +416,22 @@ namespace KryoFluxGui
             AddNames();
             if (c64) AddSchemes(step);
             foreach (KeyValuePair<string, List<int>> f in found) if (IsName(f.Key)) Report(TrackList(f.Value), f.Key, true);
-            List<string> names = new List<string>();
             foreach (Finding f in Findings) { string n = f.What.Substring(0, f.What.IndexOf(" protection", StringComparison.Ordinal)); if (!names.Contains(n)) names.Add(n); }
             Report("Normal tracks", c64 ? "Commodore 64, from 21 to 17 sectors of 256 bytes" : string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, sectors {1} of {2} bytes, {3:0.00} us cells", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed), false);
             foreach (KeyValuePair<string, List<int>> f in found) if (!IsName(f.Key)) Report(TrackList(f.Value), f.Key, false);
             if (!c64) AddSplices(step, last, sides);
-            if (c64) Report("Note", "the tracks are those of the map: 0 is the track " + (turned ? 5 : 1) + " of the Commodore, " + step + " is the track " + (turned ? 6 : 2) + ", and so on", false);
-            if (turned) Report("Note", "this is the second side, read without turning the disk: its tracks 1 to 4 cannot be reached by the head", false);
+            if (c64) Report("Note", "the tracks are those of the map: " + (turned ? "on side 1, " : "") + "0 is the track " + (turned ? 5 : 1) + " of the Commodore, " + step + " is the track " + (turned ? 6 : 2) + ", and so on", false);
+            if (turned) Report("Note", "side 1 is the second side, read without turning the disk: its tracks 1 to 4 cannot be reached by the head", false);
             if (image) Report("Note", "in an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum", false);
-            string name = names.Count == 0 ? "" : ": " + string.Join(", ", names.ToArray());
             foreach (int k in signs) last = Math.Max(last, k / 2);
-            bool part = last / step < 34;
+            cylinders = last / step + 1; compared = true;
+            Conclude(c64);
+        }
+
+        void Conclude(bool c64)
+        {
+            string name = names.Count == 0 ? "" : ": " + string.Join(", ", names.ToArray());
+            bool part = cylinders < 35;
             if (Signs > 0)
             {
                 Headline = "The disk is probably protected" + name + ".";
@@ -415,7 +448,7 @@ namespace KryoFluxGui
                 Advice = part ? "" : names.Count > 0 ? "All the tracks are normal: a sector image is enough."
                     : c64 ? "Some protections of the Commodore 64 cannot be seen here: for an original keep " + (image ? "this image" : "the RAW files") + " too." : "A sector image is enough.";
             }
-            if (part) Advice = (Advice + " Only the first " + Count(last / step + 1, "cylinder") + " could be checked.").Trim();
+            if (part) Advice = (Advice + " Only the first " + Count(cylinders, "cylinder") + " could be checked.").Trim();
         }
 
         /// <summary>

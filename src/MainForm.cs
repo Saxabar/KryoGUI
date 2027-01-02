@@ -894,7 +894,7 @@ namespace KryoFluxGui
                     SetStatus(f.Path + ": " + (f.Damaged ? f.Problem : "opened") + ".");
                     FileViewer w = new FileViewer(f.Path, b, v.TextPart(f, b), v.CodePage, f.Problem, hex, logBox.Font);
                     w.Icon = Icon;
-                    w.Show(this);
+                    ShowCentered(w);
                 });
             });
         }
@@ -2509,7 +2509,7 @@ namespace KryoFluxGui
                 reportWindow = new ReportViewer(r, ShownName(cells != null ? sourceFile : folder));
                 reportWindow.Icon = Icon; reportWindow.Font = Font;
                 reportWindow.FormClosed += delegate { reportWindow = null; };
-                reportWindow.Show(this);
+                ShowCentered(reportWindow);
             });
         }
 
@@ -2604,6 +2604,20 @@ namespace KryoFluxGui
             catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; return null; }
         }
 
+        /// <summary>Opens a window in the middle of this one. Windows does it by itself only for dialogs. One that would cover another is moved a little.</summary>
+        void ShowCentered(Form f)
+        {
+            f.StartPosition = FormStartPosition.Manual;
+            f.Load += delegate
+            {
+                Rectangle own = WindowState == FormWindowState.Minimized ? RestoreBounds : Bounds, area = Screen.FromRectangle(own).WorkingArea;
+                Point p = new Point(own.X + (own.Width - f.Width) / 2, own.Y + (own.Height - f.Height) / 2);
+                while (Array.Exists(OwnedForms, delegate(Form x) { return x != f && x.Visible && x.Location == p; })) p.Offset(24, 24);
+                f.Location = new Point(Math.Max(area.X, Math.Min(p.X, area.Right - f.Width)), Math.Max(area.Y, Math.Min(p.Y, area.Bottom - f.Height)));
+            };
+            f.Show(this);
+        }
+
         /// <summary>Shows all the bytes of a track in its window, opened when needed.</summary>
         void OpenTrack(int key)
         {
@@ -2616,7 +2630,7 @@ namespace KryoFluxGui
                 trackWindow.FormClosed += delegate { trackWindow = null; };
             }
             ShowBytes(key);
-            if (open) trackWindow.Activate(); else trackWindow.Show(this);
+            if (open) trackWindow.Activate(); else ShowCentered(trackWindow);
         }
 
         void ShowBytes(int key)
@@ -2665,7 +2679,7 @@ namespace KryoFluxGui
             fluxWindow = new FluxView(); fluxWindow.Dock = DockStyle.Fill;
             f.Controls.Add(fluxWindow);
             f.FormClosed += delegate { fluxWindow = null; };
-            f.Show(this);
+            ShowCentered(f);
             ShowFlux(map.Selected);
         }
 
@@ -2694,7 +2708,7 @@ namespace KryoFluxGui
             DiskView v = new DiskView(map); v.Dock = DockStyle.Fill;
             diskWindow.Controls.Add(v);
             diskWindow.FormClosed += delegate { diskWindow = null; };
-            diskWindow.Show(this);
+            ShowCentered(diskWindow);
         }
 
         void ShowTrack(int key)
@@ -2727,7 +2741,7 @@ namespace KryoFluxGui
                 sectorWindow.FormClosed += delegate { sectorWindow = null; };
             }
             sectorWindow.ShowSector(string.Format("Track {0:00}.{1}, sector {2}", map.Selected / 2, map.Selected % 2, i.SubItems[2].Text), (List<Sector>)i.Tag, page);
-            if (!open) sectorWindow.Show(this);
+            if (!open) ShowCentered(sectorWindow);
         }
 
         /// <summary>The sectors of a track. Those of the files selected in the Files page have a blue background.</summary>
