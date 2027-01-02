@@ -204,7 +204,7 @@ namespace KryoFluxGui
         {
             if (s.IndexTime.Length < 2) return;
             List<byte> cells = new List<byte>(); List<double> time = new List<double>();
-            Mfm.ToCells(s, t.A.CellUs, cells, time);
+            if (t.A.C64) C64.ToCells(s, t.A.CellUs, cells, time); else Mfm.ToCells(s, t.A.CellUs, cells, time);
             const int Window = 1000, Shortest = 3; // about a third of a sector of 512 bytes
             const double Change = 0.035;           // the speed of a drive changes much less
             string first = null;
@@ -331,10 +331,12 @@ namespace KryoFluxGui
             if (c64) foreach (TrackAnalysis a in good.Values) foreach (Sector s in a.Best().Values) ids.Add(s.Id);
             int disk = Common(ids);
 
+            HashSet<int> wide = new HashSet<int>();
+            if (c64 && step == 2) AddWide(wide);
             foreach (KeyValuePair<int, Track> t in tracks)
             {
                 int c = t.Key / 2;
-                if (c % step != 0) continue;
+                if (c % step != 0 || wide.Contains(t.Key)) continue;
                 TrackAnalysis a = t.Value.A;
                 if (a.Best().Count == 0 || c64 && a.Fm && a.GoodCount == 0) // GCR can look like an FM header
                 {
@@ -399,6 +401,31 @@ namespace KryoFluxGui
                     : c64 ? "Some protections of the Commodore 64 cannot be seen here: for an original keep " + (image ? "this image" : "the RAW files") + " too." : "A sector image is enough.";
             }
             if (part) Advice = (Advice + " Only the first " + Count(last / step + 1, "cylinder") + " could be checked.").Trim();
+        }
+
+        /// <summary>
+        /// The fat tracks of a C64 disk: a track written as wide as two, so that it is the same where the next one should be and between them.
+        /// A normal drive leaves nothing readable between two tracks. ends: where the next tracks should be.
+        /// </summary>
+        void AddWide(HashSet<int> ends)
+        {
+            foreach (int key in tracks.Keys)
+            {
+                if (key / 2 % 2 != 0) continue;
+                int c = key / 4;
+                if (!Holds(key, c) || !Holds(key + 2, c) || !Holds(key + 4, c) || Holds(key + 6, c)) continue; // more: a drive that cannot go further
+                ends.Add(key + 4); signs.Add(key + 4);
+                Report(TrackList(new List<int>(new int[] { key, key + 2, key + 4 })), "Fat track protection: track " + (c + 1) + " is as wide as two", true);
+            }
+        }
+
+        /// <summary>The track has all the sectors of a track of the C64, counted from 0.</summary>
+        bool Holds(int key, int number)
+        {
+            Track t;
+            if (!tracks.TryGetValue(key, out t) || !t.A.C64 || t.A.GoodCount < C64.SectorsOf(number, false)) return false;
+            foreach (Sector s in t.A.Best().Values) if (s.C != number) return false;
+            return true;
         }
 
         /// <summary>Track 20 of a C64 disk. The distance of the tracks is not known when none is good: step is 1 then.</summary>

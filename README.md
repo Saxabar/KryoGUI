@@ -239,7 +239,7 @@ The code is limited to C# 5, the newest version that compiler supports.
   Headers in a row without data, as on the disks of *Lemmings*, are not counted as errors. Damaged sectors can look like weak bits. On C64 disks it looks for what the DOS
   of the 1541 does not write: wrong checksums in the data and in the headers, headers without data, other disk identifiers, more sectors, tracks after the 35th, with the density of other
   tracks, with their own format, or with only a sync mark. It names RapidLok by the marks of its sectors and V-MAX! (versions 2 to 4) by the bytes
-  of its loader on track 20; the others, such as the Cyan Loader, have no mark that is only theirs. It does not look at the half tracks, so a C64 disk without signs can still be protected.
+  of its loader on track 20. It also finds a fat track, written as wide as two, as on many Activision disks. The others, such as the Cyan Loader, have no mark that is only theirs. It does not look at the half tracks, so a C64 disk without signs can still be protected.
   For the tracks without known sectors it also looks for the place where the recording closes: when it is not at the index, a copy
   made from the RAW files is cut in another place and may not work.
 - **PC-98, FM Towns and X68000 1.2M disks** (77 cylinders, 8 sectors of 1024 bytes, 360 rpm) can be written in a 5.25" 1.2M
@@ -262,7 +262,8 @@ The code is limited to C# 5, the newest version that compiler supports.
 
 - Sector analysis handles IBM MFM and FM, AmigaDOS and Macintosh or Apple II 3.5" GCR only. IMG files use 512-byte sectors, 1024-byte
   sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
-- **C64 disks**: the files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed. The second side of a disk that was turned over in the drive is not decoded.
+- **C64 disks**: the false pulses that the drives for PC disks add to the long intervals of these disks are removed when the sectors are decoded; the RAW files stay as they were read.
+  The files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed. The second side of a disk that was turned over in the drive is not decoded.
   In the map the tracks go by two and begin from 0, as the drive counts them, while the sector list has the numbers of the Commodore, from 1 to 35.
   Of a GEOS file made of many parts only the list of the parts is extracted. 1581 disks are recognised, but their files cannot be listed.
 - Files cannot be listed on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of the computers listed above are known: every computer had its own layout.

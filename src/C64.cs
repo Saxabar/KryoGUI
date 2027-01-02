@@ -46,7 +46,7 @@ namespace KryoFluxGui
             a.CellUs = FindCell(s);
             if (a.CellUs == 0) return a;
             List<byte> cells = new List<byte>(s.Flux.Length * 2); List<double> time = new List<double>(s.Flux.Length * 2);
-            Mfm.ToCells(s, a.CellUs, cells, time);
+            ToCells(s, a.CellUs, cells, time);
             Sector last = null;
             int ones = 0;
             for (int i = 0; i + HeaderGcr * 8 <= cells.Count; i++)
@@ -84,6 +84,29 @@ namespace KryoFluxGui
             }
             if (!a.C64) a.Sectors.Clear();
             return a;
+        }
+
+        /// <summary>
+        /// Like Mfm.ToCells, without the false pulses of the drive. In three cells without pulses, the longest time of these disks, the drives
+        /// made for PC disks often hear two pulses, half a cell from each other: too near to be true. The three intervals become one again.
+        /// </summary>
+        internal static void ToCells(FluxStream s, double cellUs, List<byte> cells, List<double> time)
+        {
+            double cell = cellUs * FluxStream.TicksPerUs;
+            List<int> flux = new List<int>(s.Flux.Length);
+            for (int i = 0; i < s.Flux.Length; i++)
+            {
+                int f = s.Flux[i];
+                if (f < cell * 0.75 && flux.Count > 0 && i + 1 < s.Flux.Length)
+                {
+                    double all = (flux[flux.Count - 1] + (double)f + s.Flux[i + 1]) / cell;
+                    if (all > 2.6 && all < 3.4) { flux[flux.Count - 1] += f + s.Flux[++i]; continue; }
+                }
+                flux.Add(f);
+            }
+            FluxStream clean = new FluxStream();
+            clean.Flux = flux.ToArray(); clean.IndexTime = s.IndexTime;
+            Mfm.ToCells(clean, cellUs, cells, time);
         }
 
         /// <summary>
@@ -134,7 +157,7 @@ namespace KryoFluxGui
             double cell = FindCell(s);
             if (cell == 0) return null;
             List<byte> cells = new List<byte>(s.Flux.Length * 2);
-            Mfm.ToCells(s, cell, cells, new List<double>(s.Flux.Length * 2));
+            ToCells(s, cell, cells, new List<double>(s.Flux.Length * 2));
             int[] run = new int[8]; // bytes 5A in a row, for each of the 8 ways to divide the cells in bytes
             int ones = 0, headers = 0, data = 0;
             uint last = 0;

@@ -57,7 +57,7 @@ namespace KryoFluxGui
             t.Encoded = a.Own;
             if (a.Mac || a.C64) t.width = 8;
             t.syncOnes = a.C64;
-            Mfm.ToCells(s, a.CellUs, t.cells, t.time);
+            if (a.C64) C64.ToCells(s, a.CellUs, t.cells, t.time); else Mfm.ToCells(s, a.CellUs, t.cells, t.time);
             List<Region> l = t.Regions(a);
             if (show == Show.Decoded && a.Own) foreach (Region g in l) g.Clear = a.Mac ? t.MacClear(g) : a.C64 ? t.C64Clear(g) : t.AmigaClear(g);
             t.Build(s, l, revolution, show == Show.Clock && t.width == 16);
