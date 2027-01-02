@@ -20,7 +20,12 @@ namespace KryoFluxGui
             BeginInvoke(new MethodInvoker(Deselect));
         }
 
-        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Deselect(); }
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            Deselect();
+            if (IsHandleCreated) BeginInvoke(new MethodInvoker(Deselect)); // in a nested table the text is selected after this event
+        }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (!Focused) Deselect(); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Deselect(); }
         protected override void OnLeave(EventArgs e) { base.OnLeave(e); Deselect(); }

@@ -295,7 +295,8 @@ namespace KryoFluxGui
             return p;
         }
 
-        ComboBox PresetRow(TableLayoutPanel t)
+        /// <summary>The list of the presets, and the buttons that save and delete one.</summary>
+        ComboBox PresetControls(out FlowLayoutPanel buttons)
         {
             ComboBox box = new EditBox(); box.MaxDropDownItems = 30;
             Button add = MakeButton("+", delegate { SavePreset(); }), remove = MakeButton("-", delegate { DeletePreset(); });
@@ -303,8 +304,7 @@ namespace KryoFluxGui
             tip.SetToolTip(add, "Save these settings as a preset, with the name typed in the box");
             tip.SetToolTip(remove, "Delete this saved preset");
             foreach (Button b in new Button[] { add, remove }) { b.AutoSize = false; b.Padding = Padding.Empty; b.Width = 28; b.Height = 24; b.Margin = new Padding(2, 3, 0, 3); lockable.Add(b); }
-            FlowLayoutPanel buttons = Flow(add, remove); buttons.WrapContents = false;
-            Row(t, "Preset", box, buttons);
+            buttons = Flow(add, remove); buttons.WrapContents = false;
             lockable.Add(box);
             return box;
         }
@@ -332,7 +332,22 @@ namespace KryoFluxGui
             analyzeButton = MakeButton("Analyze", delegate { if (FromDrive) StartAnalysis(false); else Reopen(); }); analyzeButton.Margin = new Padding(3, 1, 3, 1);
             new ToolTip().SetToolTip(analyzeButton, "Recognises the disk and chooses the preset. The files of an image or a dump are listed in the Files page;\r\nthose of a floppy when asked there.");
             FlowLayoutPanel buttons = Flow(browse, analyzeButton); buttons.WrapContents = false;
-            Row(t, "Source", sourceBox, buttons);
+            FlowLayoutPanel presetButtons;
+            presetBox = PresetControls(out presetButtons);
+            // One row for both: the source, with its path, has a little more room.
+            TableLayoutPanel line = new TableLayoutPanel(); line.AutoSize = true; line.Margin = Padding.Empty; line.ColumnCount = 5; line.RowCount = 1;
+            Label preset = new Label(); preset.Text = "Preset"; preset.AutoSize = true; preset.Anchor = AnchorStyles.Left; preset.Margin = new Padding(12, 4, 6, 4);
+            Control[] parts = { sourceBox, buttons, preset, presetBox, presetButtons };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                bool wide = parts[i] is ComboBox;
+                line.ColumnStyles.Add(wide ? new ColumnStyle(SizeType.Percent, parts[i] == sourceBox ? 56 : 44) : new ColumnStyle(SizeType.AutoSize));
+                if (wide) parts[i].Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                line.Controls.Add(parts[i], i, 0);
+            }
+            Row(t, "Source", line, null);
+            ToolTip whole = new ToolTip(); // a long path does not fit
+            sourceBox.MouseEnter += delegate { whole.SetToolTip(sourceBox, TextRenderer.MeasureText(sourceBox.Text, sourceBox.Font).Width > sourceBox.Width - 24 ? sourceBox.Text : ""); };
             foreach (Control c in new Control[] { sourceBox, browse, analyzeButton }) lockable.Add(c);
             // A file becomes the source only when it has been opened.
             sourceBox.SelectionChangeCommitted += delegate
@@ -344,7 +359,6 @@ namespace KryoFluxGui
             entryBox = new ComboBox(); entryBox.DropDownStyle = ComboBoxStyle.DropDownList; entryBox.Visible = false;
             Row(t, "", entryBox, null); lockable.Add(entryBox);
             entryBox.SelectionChangeCommitted += delegate { OpenEntry(archiveEntries[entryBox.SelectedIndex]); };
-            presetBox = PresetRow(t);
             presetBox.SelectedIndexChanged += delegate { ApplyProfile(presetBox.SelectedItem as Profile); };
             sourceFormat = new Label(); sourceFormat.AutoSize = false; sourceFormat.Height = Font.Height + 2; sourceFormat.AutoEllipsis = true; sourceFormat.ForeColor = SystemColors.GrayText;
             Row(t, "", sourceFormat, null);
