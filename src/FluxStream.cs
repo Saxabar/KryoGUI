@@ -16,6 +16,19 @@ namespace KryoFluxGui
         public int[] Flux;          // intervals, in sample clock ticks
         public double[] IndexTime;  // index pulses, in ticks from the start of the capture
 
+        /// <summary>The pulses are in the opposite order of the reading: see C64.Hidden.</summary>
+        public bool Turned;
+
+        /// <summary>Reverses the time: the last pulse becomes the first one.</summary>
+        public void Turn()
+        {
+            double all = 0;
+            foreach (int f in Flux) all += f;
+            Array.Reverse(Flux); Array.Reverse(IndexTime);
+            for (int i = 0; i < IndexTime.Length; i++) IndexTime[i] = all - IndexTime[i];
+            Turned = !Turned;
+        }
+
         public static FluxStream Load(string path)
         {
             return Parse(File.ReadAllBytes(path));

@@ -323,7 +323,7 @@ namespace KryoFluxGui
             foreach (KeyValuePair<int, TrackAnalysis> t in tracks)
                 foreach (Sector s in t.Value.Best().Values)
                 {
-                    int phys = t.Key / 2;
+                    int phys = t.Key / 2 + (t.Value.Turned ? C64.Hidden : 0);
                     if (phys == 0) continue;
                     if (s.C == phys) one++;
                     else if (s.C * 2 == phys) two++;

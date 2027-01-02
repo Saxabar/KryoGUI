@@ -56,7 +56,7 @@ namespace KryoFluxGui
         {
             Dictionary<int, TrackAnalysis> ibm = new Dictionary<int, TrackAnalysis>(), fm = new Dictionary<int, TrackAnalysis>();
             bool prodos = false;
-            int amiga = 0, amigaHd = 0, c64 = 0, mac = 0, macSides = 1, flux = 0, empty = 0;
+            int amiga = 0, amigaHd = 0, c64 = 0, turned = 0, mac = 0, macSides = 1, flux = 0, empty = 0;
             foreach (KeyValuePair<int, FluxStream> f in tracks)
             {
                 FluxStream s = f.Value;
@@ -71,7 +71,7 @@ namespace KryoFluxGui
                 else if (a.Fm && a.GoodCount > 0) fm[f.Key] = a;
                 else if (!a.Own && !a.Fm && a.GoodCount > 0) ibm[f.Key] = a;
                 else if (n >= 6) { amiga++; if (n > 11) amigaHd++; }
-                else if (a.C64 && a.Best().Count >= 10) c64++;
+                else if (a.C64 && a.Best().Count >= 10) { c64++; if (a.Turned) turned++; }
                 else if (s.Flux.Length > 1000 && IsUnformatted(s)) empty++;
             }
             if (fm.Count > ibm.Count && fm.Count >= amiga && fm.Count >= c64 && fm.Count >= mac) return DetectFm(fm);
@@ -93,6 +93,7 @@ namespace KryoFluxGui
                 r.Text = "Commodore 64 / 1541";
                 r.Preset = "Commodore 64 D64"; r.Step = 2; // its drives have 35 tracks where the others have 80
                 r.Note = "For a protected disk use the G64 preset.";
+                if (turned == c64) { r.Text = "Commodore 64, second side read without turning the disk"; r.Note = "Its tracks 1 to 4 cannot be reached by the head. " + r.Note; }
             }
             else if (flux > 0 && empty == flux)
             {

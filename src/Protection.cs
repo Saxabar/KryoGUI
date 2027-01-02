@@ -51,7 +51,7 @@ namespace KryoFluxGui
         readonly SortedDictionary<int, Track> tracks = new SortedDictionary<int, Track>();
         // Keyed by text, so that the tracks with the same finding share a line.
         readonly List<KeyValuePair<string, List<int>>> found = new List<KeyValuePair<string, List<int>>>();
-        bool image;
+        bool image, turned;
         readonly HashSet<int> signs = new HashSet<int>(), doubts = new HashSet<int>();
 
         public static ProtectionReport Analyse(string folder)
@@ -88,8 +88,22 @@ namespace KryoFluxGui
                 });
             }
             catch (AggregateException e) { throw e.InnerException; }
+            r.TurnSide();
             r.Run();
             return r;
+        }
+
+        /// <summary>The second side of a C64 disk, read without turning it, takes the place that it has when the disk is turned.</summary>
+        void TurnSide()
+        {
+            bool first = false;
+            foreach (KeyValuePair<int, Track> t in tracks) { turned |= t.Value.A.Turned; first |= t.Key % 2 == 0 && t.Value.A.C64; }
+            if (first) turned = false;
+            if (!turned) return;
+            Dictionary<int, Track> side = new Dictionary<int, Track>();
+            foreach (KeyValuePair<int, Track> t in tracks) if (t.Key % 2 == 1) side[t.Key - 1 + C64.Hidden * 2] = t.Value;
+            tracks.Clear();
+            foreach (KeyValuePair<int, Track> t in side) tracks[t.Key] = t.Value;
         }
 
         static Track Load(FluxStream s)
@@ -296,7 +310,7 @@ namespace KryoFluxGui
                 if (known != "") { Headline = "The disk is protected: " + known + "."; Advice = "No track has standard sectors. Keep " + (image ? "this image." : "the RAW files."); }
                 return;
             }
-            int step = DiskConvert.DetectStep(good), last = 0;
+            int step = turned ? 2 : DiskConvert.DetectStep(good), last = 0;
             bool[] sides = new bool[2];
             List<string> kinds = new List<string>();
             foreach (KeyValuePair<int, TrackAnalysis> t in good)
@@ -379,7 +393,8 @@ namespace KryoFluxGui
             Report("Normal tracks", c64 ? "Commodore 64, from 21 to 17 sectors of 256 bytes" : string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, sectors {1} of {2} bytes, {3:0.00} us cells", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed), false);
             foreach (KeyValuePair<string, List<int>> f in found) if (!IsName(f.Key)) Report(TrackList(f.Value), f.Key, false);
             if (!c64) AddSplices(step, last, sides);
-            if (c64) Report("Note", "the tracks are those of the map: 0 is the track 1 of the Commodore, " + step + " is the track 2, and so on", false);
+            if (c64) Report("Note", "the tracks are those of the map: 0 is the track " + (turned ? 5 : 1) + " of the Commodore, " + step + " is the track " + (turned ? 6 : 2) + ", and so on", false);
+            if (turned) Report("Note", "this is the second side, read without turning the disk: its tracks 1 to 4 cannot be reached by the head", false);
             if (image) Report("Note", "in an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum", false);
             string name = names.Count == 0 ? "" : ": " + string.Join(", ", names.ToArray());
             foreach (int k in signs) last = Math.Max(last, k / 2);
@@ -631,10 +646,10 @@ namespace KryoFluxGui
         }
 
         /// <summary>For example "Tracks 0-39 side 0; 12 side 1".</summary>
-        static string TrackList(List<int> keys)
+        string TrackList(List<int> keys)
         {
             List<int>[] side = { new List<int>(), new List<int>() };
-            foreach (int k in keys) side[k % 2].Add(k / 2);
+            foreach (int k in keys) if (turned) side[1].Add(k / 2 - C64.Hidden); else side[k % 2].Add(k / 2);
             string s = keys.Count == 1 ? "Track " : "Tracks ";
             if (Join(side[0]) == Join(side[1])) return s + Join(side[0]) + " both sides";
             return s + (side[0].Count > 0 ? Join(side[0]) + " side 0" : "") + (side[0].Count > 0 && side[1].Count > 0 ? "; " : "") + (side[1].Count > 0 ? Join(side[1]) + " side 1" : "");

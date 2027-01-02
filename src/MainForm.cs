@@ -2047,15 +2047,16 @@ namespace KryoFluxGui
         /// <summary>DTC creates an image from a dump, without the false pulses when the preset is for C64 disks. done: what it says of the tracks.</summary>
         void CreateImage(Profile p, string dump, string image, Action<Dictionary<int, TrackState>> done)
         {
-            string prefix = "", report = "";
-            int last = -1;
+            string prefix = "";
+            C64.Ready ready = new C64.Ready();
             Action start = delegate
             {
-                int end = p.End;
+                int first = p.Start, end = p.End; string side = p.Side;
+                if (ready.Turned) { p.Start += C64.Hidden; p.End = Math.Min(83, p.End + C64.Hidden); p.Side = "0"; }
                 // A fat track would be written twice, in an image that nobody can open.
-                if (p.Extension == ".d64" && last >= 68) p.End = Math.Min(p.End, last);
+                if (p.Extension == ".d64" && ready.Last >= 68) p.End = Math.Min(p.End, ready.Last);
                 string args = Dtc.ImageCommand(p, prefix, image);
-                p.End = end;
+                p.Start = first; p.End = end; p.Side = side;
                 imageTracks = new Dictionary<int, TrackState>();
                 SetStatus("Creating the image...");
                 try { RunDtc(args, null, delegate { Dictionary<int, TrackState> seen = imageTracks; imageTracks = null; done(seen); }); }
@@ -2070,13 +2071,14 @@ namespace KryoFluxGui
             Background(delegate
             {
                 string clean = TempFiles.NewFolder("clean");
-                if (C64.Clean(dump, clean, true, out report, out last)) dump = clean;
+                ready = C64.Clean(dump, clean, true, p.Side == "1" ? 1 : -1);
+                if (ready.Made) dump = clean;
                 find();
             }, delegate(Exception e)
             {
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
-                if (report != "") Log(report);
+                if (ready.Report != "") Log(ready.Report);
                 Guard(delegate { start(); });
             });
         }
@@ -2580,6 +2582,7 @@ namespace KryoFluxGui
                 string file = FluxFile(key);
                 FluxStream s = file != null ? FluxStream.Load(file) : ShowsImage ? ImageConvert.Stream(imageCells, key) : null;
                 if (s != null) a = map.AnalysisOf(key) ?? Mfm.Analyse(s);
+                if (s != null && a.Turned && !s.Turned) s.Turn();
                 return s;
             }
             catch (Exception e) { if (!IsExpected(e)) throw; problem = e.Message; return null; }
@@ -2939,9 +2942,12 @@ namespace KryoFluxGui
                 if (ext == ".raw")
                 {
                     string moved = TempFiles.NewFolder("write");
-                    int last;
                     if (Splice.Move(raw, moved, start, end, side, out splices)) raw = moved;
-                    else if (splices == "" && C64.Clean(raw, moved, false, out splices, out last)) raw = moved;
+                    else if (splices == "")
+                    {
+                        C64.Ready ready = C64.Clean(raw, moved, false);
+                        if (ready.Made) { raw = moved; splices = ready.Report; }
+                    }
                 }
                 if (type == 4 && ext != ".raw")
                 {

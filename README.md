@@ -264,7 +264,11 @@ The code is limited to C# 5, the newest version that compiler supports.
   sectors for PC-98 type, Archimedes and Akai disks, or 256-byte sectors for BBC disks; HFE is for PC-type disks.
 - **C64 disks**: the false pulses that the drives for PC disks add to the long intervals of these disks are removed when the sectors are decoded, before DTC creates an image and before a dump is written. The log tells how many they were, and the RAW files stay as they were read.
   A fat track is stored once in a D64 image.
-  The files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed. The second side of a disk that was turned over in the drive is not decoded.
+  The files are listed and extracted from floppies, dumps, G64, D64 and D71 images, and cannot be changed.
+  **The second side of a C64 disk** is used by turning the disk over by hand, but most drives for PCs refuse a turned disk, because they no longer see its index hole. Leave the disk as it is and
+  read its side 1 instead (`0 + 1` reads both): the program turns the data, which are backwards, in the map, in the list of the files, in the protection report and in the images. The upper head of these drives is
+  8 cylinders nearer to the centre, so the tracks 1 to 4 of that side are out of its reach: the files that use them are marked as incomplete. When a dump has both sides, the files are those of side 0, and
+  the box of the sides chooses which one goes in the image.
   In the map the tracks go by two and begin from 0, as the drive counts them, while the sector list has the numbers of the Commodore, from 1 to 35.
   Of a GEOS file made of many parts only the list of the parts is extracted. 1581 disks are recognised, but their files cannot be listed.
 - Files cannot be listed on iS-DOS disks of the Spectrum. Of the CP/M disks, only those of the computers listed above are known: every computer had its own layout.

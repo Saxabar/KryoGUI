@@ -230,9 +230,28 @@ namespace KryoFluxGui
             {
                 if (image != null) return C64.ImageTracks(image.Length) > 0;
                 if (Live && !done.Contains(0)) return false;
+                if (IsTurned) return true;
                 TrackAnalysis a = Track(0);
                 if ((a == null || !a.C64) && !Live && (a == null || a.Best().Count == 0)) a = Track(4);
                 return a != null && a.C64;
+            }
+        }
+
+        bool? turned;
+
+        /// <summary>Only the second side of a C64 disk, read without turning the disk.</summary>
+        internal bool IsTurned
+        {
+            get
+            {
+                if (image != null || cells != null || Live) return false;
+                if (turned == null)
+                {
+                    TrackAnalysis a = Track(0);
+                    turned = false;
+                    for (int k = 1; k < 16 && (a == null || !a.C64); k += 4) { TrackAnalysis b = Track(k); if (b != null && b.Turned) { turned = true; break; } }
+                }
+                return turned.Value;
             }
         }
 
@@ -380,9 +399,15 @@ namespace KryoFluxGui
         public byte[] Read(int cylinder, int head, int record, int position, int size, bool needed, out bool ok)
         {
             ok = false;
+            int physical = image != null ? cylinder : cylinder * Step;
+            if (IsTurned)
+            {
+                physical = cylinder * 2 - C64.Hidden; head = 1;
+                if (physical < 0) return null;
+            }
             if (Located != null)
             {
-                int key = (image != null ? cylinder : cylinder * Step) * 2 + head;
+                int key = physical * 2 + head;
                 SortedDictionary<int, KeyValuePair<int, int>> l;
                 if (!Located.TryGetValue(key, out l)) Located[key] = l = new SortedDictionary<int, KeyValuePair<int, int>>();
                 l[record] = new KeyValuePair<int, int>(size, position);
@@ -397,7 +422,6 @@ namespace KryoFluxGui
                 ok = true;
                 return b;
             }
-            int physical = cylinder * Step;
             if (physical > LastCylinder) return null;
             if (Live && !done.Contains(physical)) { Wanted.Add(physical); return null; }
             Sector best = null;

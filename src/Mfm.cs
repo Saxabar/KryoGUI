@@ -31,6 +31,7 @@ namespace KryoFluxGui
         public double[] IndexTime;      // the index pulses, in ticks from the start of the capture
         public List<Sector> Sectors = new List<Sector>();
         public bool Amiga, Mac, C64;
+        public bool Turned;             // found with the time reversed: see C64.Hidden
         public bool Fm;                 // single density: CellUs is twice that of the same disk in MFM
 
         /// <summary>The sectors are not those of a PC controller.</summary>
@@ -199,6 +200,16 @@ namespace KryoFluxGui
             TrackAnalysis f = AnalyseFm(s);
             if (f.Fm) return f;
             TrackAnalysis c = C64.Analyse(s);
+            if (!c.C64 && c.CellUs != 0)
+            {
+                // The second side of a C64 disk, read without turning the disk. The stream stays reversed, like the sectors found in it.
+                s.Turn();
+                c = C64.Analyse(s);
+                int headers = 0;
+                foreach (Sector x in c.Sectors) if (x.HeaderOk) headers++;
+                if (headers < 3) { s.Turn(); return a; }
+            }
+            c.Turned = s.Turned;
             return c.C64 ? c : a;
         }
 

@@ -119,60 +119,78 @@ namespace KryoFluxGui
         }
 
         /// <summary>
-        /// DTC takes the false pulses for data, in the images that it creates and in the disks that it writes. Copies the dump of a C64 disk
-        /// without them to output. False, with nothing written, when the disk is another one or has none of them. known: no need to recognise it.
-        /// last: the last cylinder with a track of its own, for images of sectors; what comes after is the same track, or nothing. -1 when unknown.
+        /// The drives of the C64 have one head, and to use the second side the disk is turned over by hand. A drive with two heads can read it without
+        /// turning the disk, but backwards, and its upper head is 8 cylinders of 80 nearer to the centre: the first 4 tracks are out of its reach.
         /// </summary>
-        internal static bool Clean(string folder, string output, bool known, out string report, out int last)
+        internal const int Hidden = 8;
+
+        /// <summary>A dump of a C64 disk made ready for DTC.</summary>
+        internal sealed class Ready
         {
+            public bool Made;           // false: nothing to change, and nothing was written
+            public bool Turned;         // the second side, as the side 0 of a disk that was turned over
+            public int Last = -1;       // the last cylinder with a track of its own: what comes after is the same track, or nothing
+            public string Report = "";
+        }
+
+        /// <summary>
+        /// DTC takes the false pulses for data, in the images that it creates and in the disks that it writes. Copies the dump of a C64 disk
+        /// without them to output. For an image the second side is also turned, when side is 1 or there is no other.
+        /// </summary>
+        internal static Ready Clean(string folder, string output, bool forImage, int side = -1)
+        {
+            Ready r = new Ready();
             SortedDictionary<int, string> files = DiskConvert.FindTracks(folder);
-            report = ""; last = -1;
-            int seen = 0;
+            bool[] found = new bool[2];
+            int[] seen = new int[2];
             foreach (KeyValuePair<int, string> f in files)
             {
-                if (known) break;
-                if (f.Key % 4 != 0) continue;
-                if (++seen > 4) break;
-                known = Mfm.Analyse(FluxStream.Load(f.Value)).C64;
+                int h = f.Key % 2;
+                if (f.Key / 2 % 2 != 0 || found[h] || ++seen[h] > 4) continue;
+                TrackAnalysis a = Mfm.Analyse(FluxStream.Load(f.Value));
+                found[h] = a.C64 && (h == 0 || a.Turned);
             }
-            if (!known) return false;
+            if (!forImage && !found[0] && !found[1]) return r;
+            bool turn = r.Turned = forImage && found[1] && (side == 1 || !found[0]);
 
-            SortedDictionary<int, byte[]> cleaned = new SortedDictionary<int, byte[]>();
-            int total = 0, end = -1;
+            SortedDictionary<int, byte[]> changed = new SortedDictionary<int, byte[]>();
+            int total = 0;
             ParallelOptions few = new ParallelOptions();
             few.MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 1));
             try
             {
                 Parallel.ForEach(files, few, delegate(KeyValuePair<int, string> f)
                 {
+                    if (turn && f.Key % 2 == 0) return;
                     FluxStream s = FluxStream.Load(f.Value);
                     TrackAnalysis a = Mfm.Analyse(s);
                     double cell = a.C64 ? a.CellUs : a.Best().Count > 0 ? 0 : FindCell(s); // a track of its own format too
-                    int pairs = 0;
-                    byte[] file = null;
-                    if (cell > 0)
+                    int pairs = 0, cylinder = f.Key / 2 + (turn ? Hidden : 0);
+                    if (cell > 0) s.Flux = RealPulses(s.Flux, cell, out pairs);
+                    if (s.Turned != turn) s.Turn(); // a disk is written as it was read
+                    byte[] file = turn || pairs > 0 ? FluxStream.Build(s.Flux, s.IndexTime) : null;
+                    lock (changed)
                     {
-                        int[] flux = RealPulses(s.Flux, cell, out pairs);
-                        if (pairs > 0) file = FluxStream.Build(flux, s.IndexTime);
-                    }
-                    lock (cleaned)
-                    {
-                        if (file != null) { cleaned[f.Key] = file; total += pairs; }
-                        if (a.C64 && f.Key % 2 == 0) foreach (Sector x in a.Best().Values) if (x.C * 2 == f.Key / 2) end = Math.Max(end, f.Key / 2);
+                        if (file != null) changed[f.Key] = file;
+                        total += pairs;
+                        if (a.C64 && (turn || f.Key % 2 == 0)) foreach (Sector x in a.Best().Values) if (x.C * 2 == cylinder) r.Last = Math.Max(r.Last, cylinder);
                     }
                 });
             }
             catch (AggregateException e) { throw e.GetBaseException(); }
-            last = end;
-            if (total == 0) return false;
+            if (changed.Count == 0) return r;
+            r.Made = true;
             Directory.CreateDirectory(output);
             foreach (KeyValuePair<int, string> f in files)
             {
-                string to = Path.Combine(output, string.Format("track{0:00}.{1}.raw", f.Key / 2, f.Key % 2));
-                if (cleaned.ContainsKey(f.Key)) File.WriteAllBytes(to, cleaned[f.Key]); else File.Copy(f.Value, to);
+                int cylinder = f.Key / 2 + (turn ? Hidden : 0);
+                if (turn && (f.Key % 2 == 0 || cylinder > 83)) continue;
+                string to = Path.Combine(output, string.Format("track{0:00}.{1}.raw", cylinder, turn ? 0 : f.Key % 2));
+                if (changed.ContainsKey(f.Key)) File.WriteAllBytes(to, changed[f.Key]); else File.Copy(f.Value, to);
             }
-            report = "Removed " + total + " pairs of false pulses of the drive (the RAW files are not changed).";
-            return true;
+            if (turn) r.Report = "Second side of the disk, read without turning it: the image has the tracks from 5, because 1 to 4 cannot be reached.";
+            if (total > 0) r.Report += (r.Report == "" ? "" : "\r\n") + "Removed " + total + " pairs of false pulses of the drive (the RAW files are not changed).";
+            return r;
         }
 
         /// <summary>
@@ -331,12 +349,12 @@ namespace KryoFluxGui
 
         readonly DiskSource disk;
         readonly Dictionary<DiskFile, Chain> chains = new Dictionary<DiskFile, Chain>();
-        readonly bool twoSides;
+        readonly bool turned, twoSides;
         readonly int tracks;
 
         public override int KBytes { get { return C64.Before((twoSides ? 70 : 35) + 1, twoSides) / 4; } }
         public override int CodePage { get { return 28591; } }
-        public override string Kind { get { return twoSides ? "Commodore 1571" : "Commodore 1541"; } }
+        public override string Kind { get { return twoSides ? "Commodore 1571" : turned ? "Commodore 1541 (without tracks 1 to 4)" : "Commodore 1541"; } }
 
         public CbmVolume(DiskSource d)
         {
@@ -344,7 +362,7 @@ namespace KryoFluxGui
             bool ok;
             tracks = d.IsImage ? C64.ImageTracks(d.ImageBytes) : 42;
             byte[] map = Sector(DirTrack, 0, out ok);
-            twoSides = tracks == 70 || !d.IsImage && ok && (map[3] & 0x80) != 0 && d.HasC64Side;
+            twoSides = tracks == 70 || !d.IsImage && ok && (map[3] & 0x80) != 0 && d.HasC64Side; turned = d.IsTurned;
             if (twoSides) tracks = 70;
             if (ok)
             {
