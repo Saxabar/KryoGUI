@@ -482,7 +482,7 @@ namespace KryoFluxGui
         public bool Damaged;       // set by Extract
         public bool OutOfReach;    // damaged only because the drive cannot read a part of the disk
         public string Problem = "";
-        public string Checksum = ""; // CRC32 of the file as it is extracted, "damaged", "incomplete", or empty for a disk in the drive
+        public string Checksum = ""; // CRC32 of the file as it is extracted, "damaged", "partial", or empty for a disk in the drive
     }
 
     /// <summary>File system of a disk.</summary>
@@ -608,7 +608,7 @@ namespace KryoFluxGui
                 byte[] b;
                 try { b = ReadFile(f); }
                 catch (Exception) { continue; } // the list is shown anyway, and extracting the file tells the reason
-                f.Checksum = f.OutOfReach ? "incomplete" : f.Damaged ? "damaged" : Archive.Crc32(b, 0, b.Length).ToString("X8");
+                f.Checksum = f.OutOfReach ? "partial" : f.Damaged ? "damaged" : Archive.Crc32(b, 0, b.Length).ToString("X8");
             }
         }
 
