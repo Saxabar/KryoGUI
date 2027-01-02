@@ -34,8 +34,16 @@ namespace KryoFluxGui
             public int Hidden;          // bytes that are not those of a gap
         }
 
-        public readonly List<string> Lines = new List<string>();
-        public string Verdict = "";
+        /// <summary>A row of the report.</summary>
+        public sealed class Finding
+        {
+            public string Where, What;  // where is a list of tracks, or the title of the row
+            public bool Named;          // the name of a protection
+        }
+
+        public readonly List<Finding> Findings = new List<Finding>();
+        public string Headline = "", Advice = "";
+        public string Verdict { get { return Headline + " " + Advice; } }
         public int Signs, Doubts;       // tracks
 
         readonly SortedDictionary<int, Track> tracks = new SortedDictionary<int, Track>();
@@ -277,9 +285,9 @@ namespace KryoFluxGui
             {
                 bool any = false;
                 foreach (Track t in tracks.Values) any |= !t.Unformatted;
-                Verdict = any ? "No track has standard PC, Amiga or Macintosh sectors, so nothing can be compared. C64 disks are not analysed. Keep the RAW files."
-                    : "The disk is unformatted or erased.";
-                foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.Lock != Copylock.State.None) Lines.Add(TrackList(new List<int>(new int[] { t.Key })) + ": " + LockText(t.Value));
+                Headline = any ? "Nothing can be compared." : "The disk is unformatted or erased.";
+                Advice = any ? "No track has standard PC, Amiga or Macintosh sectors, and C64 disks are not analysed. Keep the RAW files." : "There is nothing to keep.";
+                foreach (KeyValuePair<int, Track> t in tracks) if (t.Value.Lock != Copylock.State.None) Report(TrackList(new List<int>(new int[] { t.Key })), LockText(t.Value), true);
                 return;
             }
             int step = DiskConvert.DetectStep(good), last = 0;
@@ -336,7 +344,7 @@ namespace KryoFluxGui
                 if (c / step >= end && a.GoodCount > 0) Add(t.Key, "track with data after the usual end of the disk", false);
                 if (ibm) Ibm(t.Key, a, normal, size, speed, heads[t.Key % 2], step);
                 else if (a.MissingCount > 0) Add(t.Key, a.MissingCount + " sectors not found: own format, or damaged", a.GoodCount > 0);
-                if (t.Value.DiscSys) { signs.Add(t.Key); Lines.Add(string.Format("DiscSYS protection: its sixteen headers are on track {0}.{1}", t.Key / 2, t.Key % 2)); }
+                if (t.Value.DiscSys) { signs.Add(t.Key); Report(TrackList(new List<int>(new int[] { t.Key })), "DiscSYS protection: known by its sixteen headers", true); }
                 if (ibm && t.Value.Silence >= 0.1) Add(t.Key, "a part without any signal", false);
                 if (ibm && t.Value.Hidden > 0) Add(t.Key, "data hidden in the gap after a sector", false);
                 if (kind == "PC" && t.Value.AcrossIndex >= 0) Add(t.Key, "a sector across the index", false);
@@ -349,32 +357,58 @@ namespace KryoFluxGui
             }
             Signs = signs.Count;
             foreach (int k in doubts) if (!signs.Contains(k)) Doubts++;
-            Lines.Add(string.Format("Normal tracks: {0}, sectors {1} of {2} bytes, {3:0.00} us cells.", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed));
-            bool named = AddNames();
-            foreach (KeyValuePair<string, List<int>> f in found) Lines.Add(TrackList(f.Value) + ": " + f.Key);
+            AddNames();
+            foreach (KeyValuePair<string, List<int>> f in found) if (IsName(f.Key)) Report(TrackList(f.Value), f.Key, true);
+            List<string> names = new List<string>();
+            foreach (Finding f in Findings) { string n = f.What.Substring(0, f.What.IndexOf(" protection", StringComparison.Ordinal)); if (!names.Contains(n)) names.Add(n); }
+            Report("Normal tracks", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, sectors {1} of {2} bytes, {3:0.00} us cells", kind == "PC" ? "MFM" : kind, set, 128 << (size & 7), speed), false);
+            foreach (KeyValuePair<string, List<int>> f in found) if (!IsName(f.Key)) Report(TrackList(f.Value), f.Key, false);
             AddSplices(step, last, sides);
-            if (image) Lines.Add("In an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum.");
-            if (Signs > 0) Verdict = string.Format("Unusual tracks: {0}. The disk is probably protected: keep " + (image ? "this image" : "the RAW files") + ", a sector image cannot hold everything.", Signs);
-            else if (Doubts > 0) Verdict = string.Format("Unreadable sectors on {0} track(s): damage, or weak bits of a protection. Clean the disk and read it again: if they stay the same, keep the RAW files.", Doubts);
-            else Verdict = named ? "There is the loader of a protection, but all the tracks are normal: a sector image is enough." : "No signs of protection: a sector image is enough.";
+            if (image) Report("Note", "in an image the bits are always the same: a weak sector cannot be told from one with a wrong checksum", false);
+            string name = names.Count == 0 ? "" : ": " + string.Join(", ", names.ToArray());
             foreach (int k in signs) last = Math.Max(last, k / 2);
-            if (last / step < 34) Verdict = Signs + Doubts > 0 ? Verdict + string.Format(" Only the first {0} cylinders were checked.", last / step + 1)
-                : string.Format("No signs of protection in the first {0} cylinders, the only ones with data in this dump.", last / step + 1);
+            bool part = last / step < 34;
+            if (Signs > 0)
+            {
+                Headline = "The disk is probably protected" + name + ".";
+                Advice = Count(Signs, "unusual track") + ". Keep " + (image ? "this image" : "the RAW files") + ": a sector image cannot hold everything.";
+            }
+            else if (Doubts > 0)
+            {
+                Headline = "Some sectors cannot be read" + name + ".";
+                Advice = Count(Doubts, "track") + " with damage, or with the weak bits of a protection. Clean the disk and read it again: if they stay the same, keep the RAW files.";
+            }
+            else
+            {
+                Headline = names.Count > 0 ? "There is the loader of a protection" + name + "." : "No signs of protection.";
+                Advice = part ? "" : names.Count > 0 ? "All the tracks are normal: a sector image is enough." : "A sector image is enough.";
+            }
+            if (part) Advice = (Advice + " Only the first " + Count(last / step + 1, "cylinder") + " could be checked.").Trim();
+        }
+
+        static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }
+        static bool IsName(string text) { return text.StartsWith("Copylock protection", StringComparison.Ordinal); }
+
+        void Report(string where, string what, bool named)
+        {
+            Finding f = new Finding(); f.Where = where; f.What = what; f.Named = named;
+            Findings.Add(f);
         }
 
         /// <summary>The protections that write their name on the disk.</summary>
-        bool AddNames()
+        void AddNames()
         {
-            SortedDictionary<string, List<string>> names = new SortedDictionary<string, List<string>>();
+            SortedDictionary<string, List<string>> places = new SortedDictionary<string, List<string>>();
+            Dictionary<string, List<int>> keys = new Dictionary<string, List<int>>();
             foreach (KeyValuePair<int, Track> t in tracks)
                 foreach (KeyValuePair<string, int> n in t.Value.Names)
                 {
-                    if (!names.ContainsKey(n.Key)) names[n.Key] = new List<string>();
-                    names[n.Key].Add(string.Format("track {0}.{1} sector {2}", t.Key / 2, t.Key % 2, n.Value));
+                    if (!places.ContainsKey(n.Key)) { places[n.Key] = new List<string>(); keys[n.Key] = new List<int>(); }
+                    places[n.Key].Add(string.Format("{0} of track {1}.{2}", n.Value, t.Key / 2, t.Key % 2));
+                    keys[n.Key].Add(t.Key);
                 }
-            foreach (KeyValuePair<string, List<string>> n in names)
-                Lines.Add(n.Key + " protection: its name is in " + string.Join(", ", n.Value.GetRange(0, Math.Min(3, n.Value.Count)).ToArray()) + (n.Value.Count > 3 ? "..." : ""));
-            return names.Count > 0;
+            foreach (KeyValuePair<string, List<string>> n in places)
+                Report(TrackList(keys[n.Key]), n.Key + " protection: its name is in sector " + string.Join(", ", n.Value.GetRange(0, Math.Min(3, n.Value.Count)).ToArray()) + (n.Value.Count > 3 ? "..." : ""), true);
         }
 
         /// <summary>
@@ -394,10 +428,10 @@ namespace KryoFluxGui
                 away.Add(t.Key);
                 places.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}.{1} at {2:0.0}", t.Key / 2, t.Key % 2, at));
             }
-            if (index.Count > 0) Lines.Add(TrackList(index) + ": the recording without known sectors closes at the index, as in the copies made from the RAW files");
-            if (away.Count > 0) Lines.Add(TrackList(away) + ": the recording without known sectors closes away from the index (ms after it: " + string.Join(", ", places.GetRange(0, Math.Min(6, places.Count)).ToArray())
-                + (places.Count > 6 ? "..." : "") + "). A copy made from the RAW files is cut at the index too, and may not work");
-            if (unknown.Count > 0) Lines.Add(TrackList(unknown) + ": the place where the recording without known sectors closes was not found");
+            if (index.Count > 0) Report(TrackList(index), "the recording without known sectors closes at the index, as in the copies made from the RAW files", false);
+            if (away.Count > 0) Report(TrackList(away), "the recording without known sectors closes away from the index (ms after it: " + string.Join(", ", places.GetRange(0, Math.Min(6, places.Count)).ToArray())
+                + (places.Count > 6 ? "..." : "") + "). A copy made from the RAW files is cut at the index too, and may not work", false);
+            if (unknown.Count > 0) Report(TrackList(unknown), "the place where the recording without known sectors closes was not found", false);
         }
 
         static string LockText(Track t)

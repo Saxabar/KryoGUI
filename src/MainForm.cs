@@ -54,6 +54,7 @@ namespace KryoFluxGui
         internal ComboBox fluxRevolution;
         internal SectorViewer sectorWindow; // null when closed
         internal TrackViewer trackWindow;   // null when closed
+        internal ReportViewer reportWindow; // null when closed
         string logPath; // log file of the operation in progress, saved when it ends
         internal CheckBox saveLog, pack7z, sound;
         internal static Action<bool> PlaySound = Boing.Play;
@@ -2448,11 +2449,13 @@ namespace KryoFluxGui
                 if (e != null) { Fail(e); return; }
                 SetBusy(false);
                 Log("Protection report: " + ShownName(cells != null ? sourceFile : folder));
-                foreach (string l in r.Lines) Log(l);
+                foreach (ProtectionReport.Finding f in r.Findings) Log(f.Where + ": " + f.What);
                 Log(r.Verdict); SetStatus(r.Verdict);
-                List<string> shown = r.Lines.GetRange(0, Math.Min(15, r.Lines.Count));
-                if (r.Lines.Count > 15) shown.Add("... the whole list is in the log.");
-                Ask.Show(r.Verdict + (shown.Count > 0 ? "\r\n\r\n" + string.Join("\r\n", shown.ToArray()) : ""), Text, MessageBoxButtons.OK, r.Signs + r.Doubts > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+                if (reportWindow != null) reportWindow.Close();
+                reportWindow = new ReportViewer(r, ShownName(cells != null ? sourceFile : folder));
+                reportWindow.Icon = Icon; reportWindow.Font = Font;
+                reportWindow.FormClosed += delegate { reportWindow = null; };
+                reportWindow.Show(this);
             });
         }
 
